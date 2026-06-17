@@ -2,7 +2,6 @@
 
 import {createRequire} from 'node:module';
 import {BUILD_CHANNEL} from '@electron/common/BuildChannel';
-import {DESKTOP_BUILD_VARIANT} from '@electron/common/BuildVariant';
 import {isPortableMode} from '@electron/common/UserDataPath';
 import {destroyDesktopTray} from '@electron/main/DesktopTray';
 import {isFlatpakRuntime} from '@electron/main/LinuxSandbox';
@@ -71,12 +70,13 @@ function getDesktopDownloadArch(arch: NodeJS.Architecture): DesktopDownloadArch 
 }
 
 const DESKTOP_DOWNLOAD_ARCH = getDesktopDownloadArch(process.arch);
-const UPDATE_API_ENDPOINT = BUILD_CHANNEL === 'canary' ? 'https://api.canary.fluxer.app' : 'https://api.fluxer.app';
-const UPDATE_VARIANT_SEGMENT =
-	process.platform === 'win32' && DESKTOP_BUILD_VARIANT !== 'default' ? `/${DESKTOP_BUILD_VARIANT}` : '';
-const UPDATE_BASE_URL = `${UPDATE_API_ENDPOINT}/dl/desktop/${BUILD_CHANNEL}/${process.platform}/${DESKTOP_DOWNLOAD_ARCH}${UPDATE_VARIANT_SEGMENT}`;
-const DOWNLOAD_PAGE_URL =
-	BUILD_CHANNEL === 'canary' ? 'https://canary.fluxer.app/download' : 'https://fluxer.app/download';
+// Self-host patch: Modo auto-updates from THIS repo's GitHub Releases, not Fluxer's download servers.
+// Velopack (Windows) and update-electron-app both read this base URL: it fetches releases.win.json +
+// the *-full.nupkg from the "latest" GitHub release, so any release you publish with those files
+// attached is picked up automatically. DOWNLOAD_PAGE_URL is the manual "get the latest build" page
+// shown when auto-update can't run (e.g. portable/unpackaged builds).
+const UPDATE_BASE_URL = 'https://github.com/Bristopher/Modo/releases/latest/download';
+const DOWNLOAD_PAGE_URL = 'https://github.com/Bristopher/Modo/releases/latest';
 
 let lastContext: UpdaterContext = 'background';
 let pendingVelopackUpdate: UpdateInfo | null = null;
