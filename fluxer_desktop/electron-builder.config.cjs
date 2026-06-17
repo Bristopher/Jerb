@@ -7,8 +7,11 @@ const os = require('node:os');
 const path = require('node:path');
 const {promisify} = require('node:util');
 const execFileAsync = promisify(execFile);
-const productName = isCanary ? 'Fluxer Canary' : 'Fluxer';
-const appId = isCanary ? 'app.fluxer.canary' : 'app.fluxer';
+// Self-host (Modo) branding: env-overridable so upstream merges stay clean. The local desktop build
+// script (scripts/Modo-Build-Desktop.ps1) sets MODO_PRODUCT_NAME / MODO_APP_ID; CI leaves them unset
+// and gets stock Fluxer branding.
+const productName = process.env.MODO_PRODUCT_NAME || (isCanary ? 'Fluxer Canary' : 'Fluxer');
+const appId = process.env.MODO_APP_ID || (isCanary ? 'app.fluxer.canary' : 'app.fluxer');
 const iconDir = isCanary ? 'icons-canary' : 'icons-stable';
 const packageName = isCanary ? 'fluxer_desktop_canary' : 'fluxer_desktop';
 const linuxPackageName = isCanary ? 'fluxer-canary' : 'fluxer';
@@ -1051,7 +1054,7 @@ async function verifyLinuxArtifactContracts(buildResult) {
 module.exports = {
 	appId,
 	productName,
-	copyright: 'Copyright © 2026 Fluxer Platform AB',
+	copyright: process.env.MODO_COPYRIGHT || 'Copyright © 2026 Fluxer Platform AB',
 	// biome-ignore lint/suspicious/noTemplateCurlyInString: electron-builder placeholders, not JS template literals.
 	artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
 	directories: {

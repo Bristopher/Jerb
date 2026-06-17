@@ -9,9 +9,11 @@
 param([string]$Version = "0.1.0")
 
 # Make sure we know the latest upstream Fluxer state (refactor is the self-host branch).
-git fetch upstream --quiet 2>$null
+git fetch upstream main --quiet 2>$null
 
-$flx = (git merge-base HEAD upstream/refactor 2>$null).Trim()
+# Upstream's self-host branch is now `main` (the old `refactor` was merged in). The Fluxer base is
+# the merge-base of our HEAD with the fetched upstream main.
+$flx = (git merge-base HEAD FETCH_HEAD 2>$null).Trim()
 if (-not $flx) {
     Write-Error "Could not determine the Fluxer base commit (is the 'upstream' remote set to fluxerapp/fluxer?)."
     exit 1
