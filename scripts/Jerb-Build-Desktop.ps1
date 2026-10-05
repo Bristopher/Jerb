@@ -2,7 +2,7 @@
 # Builds a Jerb-branded Windows desktop client locally (no GitHub Actions / S3 / signing).
 #
 # The desktop app is a thin Electron shell that loads the remote instance URL
-# (fluxer_desktop/src/common/Constants.ts -> JERB_INSTANCE_URL = https://modo.bigweld.duckdns.org),
+# (fluxer_desktop/src/common/Constants.ts -> JERB_INSTANCE_URL = https://jerb.bigweld.duckdns.org),
 # so the in-app name/logo/theme come from your server's instance branding config. This script only
 # controls OS-level branding: the .exe name, the installer, and the taskbar icon.
 #
