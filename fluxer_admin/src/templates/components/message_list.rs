@@ -7,37 +7,9 @@ use super::media::user_avatar_url;
 use super::nsfw_indicators::{attachment_nsfw_badge, channel_nsfw_state_badge};
 use super::user_display::format_user_display;
 use crate::config::AdminConfig;
+use crate::routes::auth::json_string;
 
-pub struct Attachment {
-    pub id: String,
-    pub url: String,
-    pub filename: String,
-    pub nsfw: Option<bool>,
-    pub content_type: Option<String>,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
-    pub size: Option<u64>,
-    pub ncmec_status: String,
-    pub ncmec_report_id: Option<String>,
-    pub ncmec_failure_reason: Option<String>,
-}
-
-pub struct Message {
-    pub id: String,
-    pub content: String,
-    pub timestamp: String,
-    pub author_id: String,
-    pub author_username: String,
-    pub author_global_name: Option<String>,
-    pub author_discriminator: String,
-    pub author_avatar: Option<String>,
-    pub channel_id: String,
-    pub channel_nsfw: Option<bool>,
-    pub channel_content_warning_level: Option<i32>,
-    pub channel_content_warning_text: Option<String>,
-    pub guild_nsfw: Option<bool>,
-    pub attachments: Vec<Attachment>,
-}
+use super::message_data::{Attachment, Message};
 
 fn is_image(att: &Attachment) -> bool {
     att.content_type
@@ -73,8 +45,8 @@ fn ncmec_badge(att: &Attachment) -> Markup {
 }
 
 fn render_image_attachments(msg: &Message, include_delete: bool) -> Markup {
-    let images: Vec<&Attachment> = msg.attachments.iter().filter(|a| is_image(a)).collect();
-    if images.is_empty() {
+    let mut images = msg.attachments.iter().filter(|a| is_image(a)).peekable();
+    if images.peek().is_none() {
         return html! {};
     }
     let spacer = if !msg.content.is_empty() {
@@ -84,7 +56,7 @@ fn render_image_attachments(msg: &Message, include_delete: bool) -> Markup {
     };
     html! {
         div class=(spacer) {
-            @for att in &images {
+            @for att in images {
                 div class="max-w-xl overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50" {
                     a href=(att.url) target="_blank" rel="noopener noreferrer"
                       class="block overflow-hidden bg-neutral-100" {
@@ -144,8 +116,8 @@ fn render_image_attachments(msg: &Message, include_delete: bool) -> Markup {
 }
 
 fn render_other_attachments(msg: &Message, has_content_or_images: bool) -> Markup {
-    let others: Vec<&Attachment> = msg.attachments.iter().filter(|a| !is_image(a)).collect();
-    if others.is_empty() {
+    let mut others = msg.attachments.iter().filter(|a| !is_image(a)).peekable();
+    if others.peek().is_none() {
         return html! {};
     }
     let spacer = if has_content_or_images {
@@ -155,7 +127,7 @@ fn render_other_attachments(msg: &Message, has_content_or_images: bool) -> Marku
     };
     html! {
         div class=(spacer) {
-            @for att in &others {
+            @for att in others {
                 div class="flex flex-wrap items-center gap-2 text-xs" {
                     (paperclip_icon("text-neutral-400"))
                     a href=(att.url) target="_blank" rel="noopener noreferrer"
@@ -226,6 +198,7 @@ fn message_row(
         msg.author_global_name.as_deref(),
         Some(&msg.author_username),
         None,
+        false,
     );
     let row_class = format!(
         "group relative mt-4 py-0.5 pr-4 pl-4 transition-colors first:mt-0{hover}{highlight}"
@@ -309,10 +282,94 @@ pub fn message_list(
 }
 
 pub fn message_deletion_script(csrf_token: &str) -> Markup {
-    let script = format!(
-        r#"(function(){{var csrf={csrf};function bp(){{return document.documentElement.dataset.basePath||'';}}function toast(level,message){{document.body.dispatchEvent(new CustomEvent('showFlash',{{detail:{{level:level,message:message}}}}));}}function post(action,fd){{fd.append('_csrf',csrf);return fetch(bp()+'/messages?action='+action,{{method:'POST',body:fd,credentials:'same-origin'}});}}function deleteMessage(b){{var fd=new FormData();fd.append('channel_id',b.dataset.channelId||'');fd.append('message_id',b.dataset.messageId||'');b.disabled=true;b.textContent='Deleting...';toast('info','Deleting message...');post('delete',fd).then(function(r){{if(!r.ok)throw new Error('Failed');var row=b.closest('[data-message-id]');if(row){{row.style.opacity='0.5';row.style.pointerEvents='none';}}b.textContent='Deleted';toast('success','Message deleted.');}}).catch(function(){{b.disabled=false;b.textContent='Delete';toast('error','Failed to delete message.');}});}}function reportNcmec(b){{var name=prompt('Type your full name to confirm you personally viewed this image and want to submit it to NCMEC.');if(!name||!name.trim())return;var fd=new FormData();fd.append('channel_id',b.dataset.channelId||'');fd.append('message_id',b.dataset.messageId||'');fd.append('attachment_id',b.dataset.attachmentId||'');fd.append('filename',b.dataset.filename||'');fd.append('reporter_full_name',name.trim());fd.append('confirmed_viewed','true');b.disabled=true;b.textContent='Reporting...';toast('info','Submitting NCMEC report...');post('report-to-ncmec',fd).then(function(r){{return r.json().catch(function(){{return null;}}).then(function(data){{if(!r.ok||!data||data.success!==true)throw new Error(data&&(data.error||data.message)||'Failed to report attachment to NCMEC');return data;}});}}).then(function(data){{b.textContent='Reported to NCMEC';b.dataset.ncmecStatus='submitted';if(data.ncmec_report_id)b.dataset.ncmecReportId=data.ncmec_report_id;toast('success','NCMEC report submitted.');}}).catch(function(err){{b.disabled=false;b.textContent='Report to NCMEC';toast('error',err&&err.message?err.message:'Failed to report attachment to NCMEC.');}});}}document.addEventListener('click',function(e){{var t=e.target;if(!(t instanceof HTMLElement))return;var d=t.closest('.delete-message-btn');if(d instanceof HTMLButtonElement){{e.preventDefault();deleteMessage(d);return;}}var n=t.closest('.ncmec-report-btn');if(n instanceof HTMLButtonElement&&!n.disabled){{e.preventDefault();reportNcmec(n);}}}});}})();"#,
-        csrf = serde_json::to_string(csrf_token).unwrap_or_else(|_| "\"\"".into()),
-    );
+    let csrf = json_string(csrf_token);
+    let script = r#"(function() {
+    var csrf = __CSRF__;
+    function bp() {
+        return document.documentElement.dataset.basePath || '';
+    }
+    function toast(level, message) {
+        document.body.dispatchEvent(new CustomEvent('showFlash', {detail: {level: level, message: message}}));
+    }
+    function post(action, fields) {
+        fields.append('_csrf', csrf);
+        return fetch(bp() + '/messages?action=' + action, {
+            method: 'POST',
+            body: fields,
+            credentials: 'same-origin',
+            headers: {'x-csrf-token': csrf}
+        });
+    }
+    function deleteMessage(b) {
+        var fields = new URLSearchParams();
+        fields.append('channel_id', b.dataset.channelId || '');
+        fields.append('message_id', b.dataset.messageId || '');
+        b.disabled = true;
+        b.textContent = 'Deleting...';
+        toast('info', 'Deleting message...');
+        post('delete', fields).then(function(r) {
+            if (!r.ok) throw new Error('Failed');
+            var row = b.closest('[data-message-id]');
+            if (row) {
+                row.style.opacity = '0.5';
+                row.style.pointerEvents = 'none';
+            }
+            b.textContent = 'Deleted';
+            toast('success', 'Message deleted.');
+        }).catch(function() {
+            b.disabled = false;
+            b.textContent = 'Delete';
+            toast('error', 'Failed to delete message.');
+        });
+    }
+    function reportNcmec(b) {
+        var name = prompt('Type your full name to confirm you personally viewed this image and want to submit it to NCMEC.');
+        if (!name || !name.trim()) return;
+        var fields = new URLSearchParams();
+        fields.append('channel_id', b.dataset.channelId || '');
+        fields.append('message_id', b.dataset.messageId || '');
+        fields.append('attachment_id', b.dataset.attachmentId || '');
+        fields.append('filename', b.dataset.filename || '');
+        fields.append('reporter_full_name', name.trim());
+        fields.append('confirmed_viewed', 'true');
+        b.disabled = true;
+        b.textContent = 'Reporting...';
+        toast('info', 'Submitting NCMEC report...');
+        post('report-to-ncmec', fields).then(function(r) {
+            return r.json().catch(function() {
+                return null;
+            }).then(function(data) {
+                if (!r.ok || !data || data.success !== true) throw new Error(data && (data.error || data.message) || 'Failed to report attachment to NCMEC');
+                return data;
+            });
+        }).then(function(data) {
+            b.textContent = 'Reported to NCMEC';
+            b.dataset.ncmecStatus = 'submitted';
+            if (data.ncmec_report_id) b.dataset.ncmecReportId = data.ncmec_report_id;
+            toast('success', 'NCMEC report submitted.');
+        }).catch(function(err) {
+            b.disabled = false;
+            b.textContent = 'Report to NCMEC';
+            toast('error', err && err.message ? err.message : 'Failed to report attachment to NCMEC.');
+        });
+    }
+    document.addEventListener('click', function(e) {
+        var t = e.target;
+        if (!(t instanceof HTMLElement)) return;
+        var d = t.closest('.delete-message-btn');
+        if (d instanceof HTMLButtonElement) {
+            e.preventDefault();
+            deleteMessage(d);
+            return;
+        }
+        var n = t.closest('.ncmec-report-btn');
+        if (n instanceof HTMLButtonElement && !n.disabled) {
+            e.preventDefault();
+            reportNcmec(n);
+        }
+    });
+})();"#
+    .replace("__CSRF__", &csrf);
     html! {
         script defer { (PreEscaped(script)) }
     }

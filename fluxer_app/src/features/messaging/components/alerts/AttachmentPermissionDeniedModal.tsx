@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
-import {
-	CANNOT_SEND_MESSAGES_IN_CHANNEL_DESCRIPTOR,
-	UNDERSTOOD_DESCRIPTOR,
-} from '@app/features/i18n/utils/CommonMessageDescriptors';
+import {GenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModal';
+import type {Channel} from '@app/features/channel/models/Channel';
+import {CANNOT_SEND_MESSAGES_IN_CHANNEL_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+import {modal} from '@app/features/ui/commands/ModalCommands';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -46,15 +46,20 @@ export const AttachmentPermissionDeniedModal = observer(
 			i18n._(CANNOT_SEND_MESSAGES_IN_CHANNEL_DESCRIPTOR)
 		);
 		return (
-			<ConfirmModal
+			<GenericErrorModal
 				title={title}
-				description={description}
-				primaryText={i18n._(UNDERSTOOD_DESCRIPTOR)}
-				onPrimary={() => {}}
-				secondaryText={false}
-				hideCloseButton
+				message={description}
 				data-flx="messaging.attachment-permission-denied-modal.confirm-modal"
 			/>
 		);
 	},
 );
+
+export function showAttachmentPermissionDeniedModal(channel: Channel): void {
+	void channel;
+	ModalCommands.push(
+		modal(() => (
+			<AttachmentPermissionDeniedModal data-flx="messaging.attachment-permission-denied-modal.show-attachment-permission-denied-modal.attachment-permission-denied-modal" />
+		)),
+	);
+}

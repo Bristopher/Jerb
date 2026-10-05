@@ -21,7 +21,10 @@ import {MAX_MESSAGES_PER_CHANNEL} from '@fluxer/constants/src/LimitConstants';
 import type {ChannelId} from '@fluxer/schema/src/branded/WireIds';
 import type {GuildMemberData} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 import type {Message as WireMessage} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
-import {action, makeAutoObservable, reaction} from 'mobx';
+import {makeAutoObservable, reaction} from 'mobx';
+
+const STALE_WINDOW_REFETCH_INTERVAL_MS = 10_000;
+const staleWindowRefetchedAt = new Map<string, number>();
 
 interface GuildMemberUpdateAction {
 	type: 'GUILD_MEMBER_UPDATE';
@@ -38,7 +41,7 @@ export interface PendingJumpDispatch {
 	messageId: string;
 	flash?: boolean;
 	offset?: number;
-	returnTargetId?: string;
+	returnToMessageId?: string;
 	returnChannelId?: string | null;
 	returnGuildId?: string | null;
 	jumpType?: JumpType;
@@ -66,7 +69,6 @@ class Messages {
 		return this.updateCounter;
 	}
 
-	@action
 	private notifyChange(): void {
 		this.updateCounter += 1;
 	}
@@ -200,15 +202,20 @@ class Messages {
 		return ChannelMessages.get(channelId);
 	}
 
+	private hasLoadedPage(messages: ChannelMessages): boolean {
+		return messages.ready && messages.length > 0 && !messages.cached;
+	}
+
 	shouldPreloadLatestPage(channelId: string): boolean {
 		if (!GatewayConnection.isConnected || !Channels.getChannel(channelId)) {
 			return false;
 		}
 		const messages = ChannelMessages.get(channelId);
-		return !messages || (messages.length === 0 && !messages.loadingMore && !messages.ready);
+		if (!messages) return true;
+		if (messages.loadingMore || ChannelMessages.isRetained(channelId)) return false;
+		return messages.length === 0 ? !messages.ready : messages.cached;
 	}
 
-	@action
 	preloadLatestPage(channelId: string, guildId?: string | null): boolean {
 		if (!this.shouldPreloadLatestPage(channelId)) {
 			return false;
@@ -224,22 +231,21 @@ class Messages {
 	}
 
 	getLastEditableMessage(channelId: string): Message | undefined {
-		return this.getMessages(channelId).findNewest((message) => {
+		return this.getMessages(channelId).searchFromNewest((message) => {
 			return message.isCurrentUserAuthor() && message.state === MessageStates.SENT && message.isUserMessage();
 		});
 	}
 
 	jumpedMessageId(channelId: string): string | null | undefined {
 		const channel = ChannelMessages.get(channelId);
-		return channel?.jumpTargetId;
+		return channel?.jumpDestinationId;
 	}
 
-	hasPresent(channelId: string): boolean {
+	hasNewestMessages(channelId: string): boolean {
 		const channel = ChannelMessages.get(channelId);
-		return channel?.hasPresent() ?? false;
+		return channel?.hasNewestMessages() ?? false;
 	}
 
-	@action
 	setPendingJumpDispatch(channelId: string, dispatch: PendingJumpDispatch): void {
 		this.pendingJumpDispatches.set(channelId, dispatch);
 	}
@@ -251,12 +257,11 @@ class Messages {
 		return dispatch.messageId === messageId ? dispatch : null;
 	}
 
-	@action
 	handleConnectionClosed(): boolean {
 		let didUpdate = false;
 		ChannelMessages.forEach((messages) => {
 			if (messages.loadingMore) {
-				this.commitMessages(messages.mutate({loadingMore: false}));
+				this.commitMessages(messages.withPatch({loadingMore: false}));
 				didUpdate = true;
 			}
 		});
@@ -266,13 +271,12 @@ class Messages {
 		return false;
 	}
 
-	@action
 	handleSessionInvalidated(): boolean {
 		const channelIds: Array<string> = [];
 		ChannelMessages.forEach((messages) => channelIds.push(messages.channelId));
 		for (const channelId of channelIds) {
 			this.clearMessages(channelId);
-			Dimension.clearChannelDimensions(channelId);
+			Dimension.forgetChannelDimensions(channelId);
 		}
 		this.messageRefsByAuthor.clear();
 		this.indexedAuthorsByChannel.clear();
@@ -282,17 +286,7 @@ class Messages {
 		return true;
 	}
 
-	@action
-	handleResumed(): boolean {
-		ChannelMessages.forEach((messages) => {
-			this.commitMessages(messages.mutate({ready: true}));
-		});
-		this.notifyChange();
-		return true;
-	}
-
-	@action
-	handleConnectionOpen(): boolean {
+	handleGatewayReady(): boolean {
 		const selectedChannelId = SelectedChannel.currentChannelId;
 		let didHydrateSelectedChannel = false;
 		if (selectedChannelId) {
@@ -309,8 +303,7 @@ class Messages {
 				this.startChannelHydration(messages.channelId, {forceScrollToBottom: this.pendingFullHydration});
 				didHydrateSelectedChannel = true;
 			} else {
-				this.clearMessages(messages.channelId);
-				Dimension.clearChannelDimensions(messages.channelId);
+				this.commitMessages(messages.withPatch({ready: false, loadingMore: false}));
 			}
 		});
 		if (this.pendingFullHydration && !didHydrateSelectedChannel && selectedChannelId) {
@@ -321,7 +314,7 @@ class Messages {
 		if (!didHydrateSelectedChannel && selectedChannelId && Channels.getChannel(selectedChannelId)) {
 			const messages = ChannelMessages.getOrCreate(selectedChannelId);
 			if (!messages.ready && !messages.loadingMore && messages.length === 0) {
-				this.commitMessages(messages.mutate({loadingMore: true}));
+				this.commitMessages(messages.withPatch({loadingMore: true}));
 				MessageCommands.fetchMessages(selectedChannelId, null, null, MAX_MESSAGES_PER_CHANNEL);
 				didHydrateSelectedChannel = true;
 			}
@@ -330,23 +323,17 @@ class Messages {
 		return didHydrateSelectedChannel;
 	}
 
-	private startChannelHydration(
-		channelId: string,
-		options: {
-			forceScrollToBottom?: boolean;
-		} = {},
-	): void {
+	private startChannelHydration(channelId: string, options: {forceScrollToBottom?: boolean} = {}): void {
 		if (!Channels.getChannel(channelId)) return;
 		const {forceScrollToBottom = false} = options;
 		const messages = ChannelMessages.getOrCreate(channelId);
-		this.commitMessages(messages.mutate({loadingMore: true, ready: false, error: false}));
+		this.commitMessages(messages.withPatch({loadingMore: true, ready: false, error: false}));
 		if (forceScrollToBottom) {
-			Dimension.updateChannelDimensions(channelId, 1, 1, 0);
+			Dimension.recordChannelDimensions(channelId, 1, 1, 0);
 		}
 		MessageCommands.fetchMessages(channelId, null, null, MAX_MESSAGES_PER_CHANNEL);
 	}
 
-	@action
 	handleChannelSelect(action: {guildId?: string; channelId?: string | null; messageId?: string}): boolean {
 		const channelId = action.channelId ?? action.guildId;
 		if (channelId == null || channelId === ME) {
@@ -368,9 +355,9 @@ class Messages {
 			MessageCommands.jumpToMessage({channelId, ...dispatch});
 			return false;
 		}
-		if (!GatewayConnection.isConnected || messages.loadingMore || messages.ready) {
-			if (messages.ready && Dimension.isAtBottom(channelId)) {
-				this.commitMessages(messages.truncateTop(MAX_MESSAGES_PER_CHANNEL));
+		if (!GatewayConnection.isConnected || messages.loadingMore || this.hasLoadedPage(messages)) {
+			if (this.hasLoadedPage(messages) && Dimension.channelPinnedToEnd(channelId)) {
+				this.commitMessages(messages.trimOldest(MAX_MESSAGES_PER_CHANNEL));
 				this.notifyChange();
 			}
 			return false;
@@ -388,13 +375,12 @@ class Messages {
 		if (!isNonGuildChannel && !guildExists) {
 			return false;
 		}
-		this.commitMessages(messages.mutate({loadingMore: true}));
+		this.commitMessages(messages.withPatch({loadingMore: true}));
 		this.notifyChange();
 		MessageCommands.fetchMessages(channelId, null, null, MAX_MESSAGES_PER_CHANNEL);
 		return false;
 	}
 
-	@action
 	handleGuildUnavailable(guildId: string, unavailable: boolean): boolean {
 		if (!unavailable) {
 			return false;
@@ -406,7 +392,7 @@ class Messages {
 			const channel = Channels.getChannel(channelId);
 			if (channel && channel.guildId === guildId) {
 				this.clearMessages(channelId);
-				Dimension.clearChannelDimensions(channelId);
+				Dimension.forgetChannelDimensions(channelId);
 				didUpdate = true;
 				if (channelId === selectedChannelId) {
 					selectedChannelAffected = true;
@@ -422,7 +408,6 @@ class Messages {
 		return didUpdate;
 	}
 
-	@action
 	handleGuildCreate(action: {
 		guild: {
 			id: string;
@@ -442,7 +427,7 @@ class Messages {
 			messageId: undefined,
 		});
 		if (!didChannelSelect && currentMessages && currentMessages.length === 0 && !currentMessages.ready) {
-			this.commitMessages(currentMessages.mutate({loadingMore: true}));
+			this.commitMessages(currentMessages.withPatch({loadingMore: true}));
 			MessageCommands.fetchMessages(selectedChannelId, null, null, MAX_MESSAGES_PER_CHANNEL);
 			this.notifyChange();
 			return true;
@@ -450,26 +435,23 @@ class Messages {
 		return didChannelSelect;
 	}
 
-	@action
 	handleLoadMessages(action: {channelId: string; jump?: JumpOptions}): boolean {
 		const messages = ChannelMessages.getOrCreate(action.channelId);
-		this.commitMessages(messages.loadStart(action.jump));
+		this.commitMessages(messages.beginLoad(action.jump));
 		this.notifyChange();
 		return false;
 	}
 
-	@action
-	handleTruncateMessages(action: {channelId: string; truncateBottom?: boolean; truncateTop?: boolean}): boolean {
-		const messages = ChannelMessages.getOrCreate(action.channelId).truncate(
-			action.truncateBottom ?? false,
-			action.truncateTop ?? false,
+	handleTruncateMessages(action: {channelId: string; trimNewest?: boolean; trimOldest?: boolean}): boolean {
+		const messages = ChannelMessages.getOrCreate(action.channelId).trimToWindow(
+			action.trimNewest ?? false,
+			action.trimOldest ?? false,
 		);
 		this.commitMessages(messages);
 		this.notifyChange();
 		return false;
 	}
 
-	@action
 	handleLoadMessagesSuccessCached(action: {
 		channelId: string;
 		jump?: JumpOptions;
@@ -479,26 +461,25 @@ class Messages {
 	}): boolean {
 		let messages = ChannelMessages.getOrCreate(action.channelId);
 		if (action.jump?.present) {
-			messages = messages.jumpToPresent(action.limit);
+			messages = messages.jumpToLiveEdge(action.limit);
 		} else if (action.jump?.messageId) {
 			messages = messages.jumpToMessage({
 				messageId: action.jump.messageId,
 				flash: action.jump.flash,
 				offset: action.jump.offset,
-				returnTargetId: action.jump.returnMessageId,
+				returnToMessageId: action.jump.returnToMessageId,
 				returnChannelId: action.jump.returnChannelId,
 				returnGuildId: action.jump.returnGuildId,
 				jumpType: action.jump.jumpType,
 			});
 		} else if (action.before || action.after) {
-			messages = messages.loadFromCache(action.before != null, action.limit);
+			messages = messages.drainBufferedSide(action.before != null, action.limit);
 		}
 		this.commitMessages(messages);
 		this.notifyChange();
 		return false;
 	}
 
-	@action
 	handleLoadMessagesSuccess(action: {
 		channelId: string;
 		isBefore?: boolean;
@@ -509,8 +490,8 @@ class Messages {
 		cached?: boolean;
 		messages: Array<WireMessage>;
 	}): boolean {
-		const messages = ChannelMessages.getOrCreate(action.channelId).loadComplete({
-			newMessages: action.messages,
+		const messages = ChannelMessages.getOrCreate(action.channelId).applyLoadedWindow({
+			windowMessages: action.messages,
 			isBefore: action.isBefore,
 			isAfter: action.isAfter,
 			jump: action.jump,
@@ -520,71 +501,79 @@ class Messages {
 		});
 		this.commitMessages(messages);
 		this.notifyChange();
+		this.refetchStaleWindow(action.channelId, action.cached === true, action.jump);
 		return false;
 	}
 
-	@action
+	private refetchStaleWindow(channelId: string, stale: boolean, jump?: JumpOptions): void {
+		if (!stale || !GatewayConnection.isConnected || SelectedChannel.currentChannelId !== channelId) {
+			return;
+		}
+		const lastAttemptAt = staleWindowRefetchedAt.get(channelId) ?? 0;
+		const now = Date.now();
+		if (now - lastAttemptAt < STALE_WINDOW_REFETCH_INTERVAL_MS) {
+			return;
+		}
+		staleWindowRefetchedAt.set(channelId, now);
+		MessageCommands.fetchMessages(channelId, null, null, MAX_MESSAGES_PER_CHANNEL, jump, {staleRefetch: true});
+	}
+
 	handleLoadMessagesFailure(action: {channelId: string}): boolean {
 		const messages = ChannelMessages.getOrCreate(action.channelId);
-		this.commitMessages(messages.mutate({loadingMore: false, error: true}));
+		this.commitMessages(messages.withPatch({loadingMore: false, error: true}));
 		this.notifyChange();
 		return false;
 	}
 
-	@action
 	handleLoadMessagesBlocked(action: {channelId: string}): boolean {
 		const messages = ChannelMessages.getOrCreate(action.channelId);
 		if (!messages.loadingMore && !messages.error) {
 			return false;
 		}
-		this.commitMessages(messages.mutate({loadingMore: false, error: false}));
+		this.commitMessages(messages.withPatch({loadingMore: false, error: false}));
 		this.notifyChange();
 		return true;
 	}
 
-	@action
 	handleIncomingMessage(action: {channelId: string; message: WireMessage}): boolean {
 		Channels.handleMessageCreate({message: action.message});
 		const existing = ChannelMessages.get(action.channelId);
 		if (!existing?.ready) {
 			return false;
 		}
-		const updated = existing.receiveMessage(action.message, Dimension.isAtBottom(action.channelId));
+		const updated = existing.applyIncomingMessage(action.message, Dimension.channelPinnedToEnd(action.channelId));
 		this.commitMessages(updated);
 		this.notifyChange();
 		return false;
 	}
 
-	@action
 	handleSendFailed(action: {channelId: string; nonce: string}): boolean {
 		const existing = ChannelMessages.get(action.channelId);
-		if (!existing || !existing.has(action.nonce)) return false;
+		if (!existing?.has(action.nonce)) return false;
 		const updated = existing.update(action.nonce, (message) => message.withUpdates({state: MessageStates.FAILED}));
 		this.commitMessages(updated);
 		this.notifyChange();
 		return true;
 	}
 
-	@action
 	handleSendRetry(action: {channelId: string; messageId: string}): boolean {
 		const existing = ChannelMessages.get(action.channelId);
-		if (!existing || !existing.has(action.messageId)) return false;
+		if (!existing?.has(action.messageId)) return false;
 		const updated = existing.update(action.messageId, (message) => message.withUpdates({state: MessageStates.SENDING}));
 		this.commitMessages(updated);
 		this.notifyChange();
 		return true;
 	}
 
-	@action
 	handleMessageDelete(action: {id: string; channelId: string}): boolean {
 		const existing = ChannelMessages.get(action.channelId);
-		if (!existing || !existing.has(action.id)) {
+		if (!existing?.has(action.id)) {
 			return false;
 		}
 		let messages = existing;
-		if (messages.revealedMessageId === action.id) {
-			const messageAfter = messages.getAfter(action.id);
-			messages = messages.mutate({revealedMessageId: messageAfter?.id ?? null});
+		if (messages.unblurredMessageId === action.id) {
+			const messageAfter = messages.nextAfter(action.id);
+			messages = messages.withPatch({unblurredMessageId: messageAfter?.id ?? null});
 		}
 		messages = messages.remove(action.id);
 		this.commitMessages(messages);
@@ -592,27 +581,25 @@ class Messages {
 		return true;
 	}
 
-	@action
 	handleMessageDeleteBulk(action: {ids: Array<string>; channelId: string}): boolean {
 		const existing = ChannelMessages.get(action.channelId);
 		if (!existing) return false;
-		let messages = existing.removeMany(action.ids);
+		let messages = existing.removeIds(action.ids);
 		if (messages === existing) return false;
-		if (messages.revealedMessageId != null && action.ids.includes(messages.revealedMessageId)) {
-			const after = messages.getAfter(messages.revealedMessageId);
-			messages = messages.mutate({revealedMessageId: after?.id ?? null});
+		if (messages.unblurredMessageId != null && action.ids.includes(messages.unblurredMessageId)) {
+			const after = messages.nextAfter(messages.unblurredMessageId);
+			messages = messages.withPatch({unblurredMessageId: after?.id ?? null});
 		}
 		this.commitMessages(messages);
 		this.notifyChange();
 		return true;
 	}
 
-	@action
 	handleMessageUpdate(action: {message: WireMessage}): boolean {
 		const messageId = action.message.id;
 		const channelId = action.message.channel_id;
 		const existing = ChannelMessages.get(channelId);
-		if (!existing || !existing.has(messageId)) return false;
+		if (!existing?.has(messageId)) return false;
 		const updated = existing.update(messageId, (message) => {
 			if (message.isEditing && action.message.state === undefined) {
 				return message.withUpdates({...action.message, state: MessageStates.SENT});
@@ -624,7 +611,6 @@ class Messages {
 		return true;
 	}
 
-	@action
 	handleUserUpdate(action: {
 		user: {
 			id: string;
@@ -641,7 +627,6 @@ class Messages {
 		return hasChanges;
 	}
 
-	@action
 	handleGuildMemberUpdate(action: GuildMemberUpdateAction): boolean {
 		const userId = action.member.user.id;
 		const updatedAuthor = Users.getUser(userId);
@@ -656,7 +641,6 @@ class Messages {
 		return hasChanges;
 	}
 
-	@action
 	handlePresenceUpdate(action: PresenceUpdateAction): boolean {
 		if (!action.presence.user.username && !action.presence.user.avatar && !action.presence.user.discriminator) {
 			return false;
@@ -676,19 +660,17 @@ class Messages {
 		return hasChanges;
 	}
 
-	@action
 	handleCleanup(): boolean {
 		ChannelMessages.forEach(({channelId}) => {
 			if (Channels.getChannel(channelId) == null) {
 				this.clearMessages(channelId);
-				Dimension.clearChannelDimensions(channelId);
+				Dimension.forgetChannelDimensions(channelId);
 			}
 		});
 		this.notifyChange();
 		return false;
 	}
 
-	@action
 	handleRelationshipUpdate(): boolean {
 		let hasChanges = false;
 		ChannelMessages.forEach((messages) => {
@@ -705,22 +687,20 @@ class Messages {
 		return false;
 	}
 
-	@action
 	handleMessageReveal(action: {channelId: string; messageId: string | null}): boolean {
 		const messages = ChannelMessages.getOrCreate(action.channelId);
-		this.commitMessages(messages.mutate({revealedMessageId: action.messageId}));
+		this.commitMessages(messages.withPatch({unblurredMessageId: action.messageId}));
 		this.notifyChange();
 		return true;
 	}
 
-	@action
 	handleClearJumpTarget(action: {channelId: string; clearReturnTarget?: boolean}): boolean {
 		const messages = ChannelMessages.get(action.channelId);
 		if (
 			messages &&
-			(messages.jumpTargetId != null ||
-				messages.jumped ||
-				(action.clearReturnTarget === true && messages.jumpReturnTargetId != null))
+			(messages.jumpDestinationId != null ||
+				messages.hasJumped ||
+				(action.clearReturnTarget === true && messages.jumpReturnMessageId != null))
 		) {
 			this.commitMessages(messages.clearJumpTarget({clearReturnTarget: action.clearReturnTarget}));
 			this.notifyChange();
@@ -729,7 +709,6 @@ class Messages {
 		return false;
 	}
 
-	@action
 	handleReaction(action: {
 		type: 'MESSAGE_REACTION_ADD' | 'MESSAGE_REACTION_REMOVE';
 		channelId: string;
@@ -757,7 +736,6 @@ class Messages {
 		return true;
 	}
 
-	@action
 	handleRemoveAllReactions(action: {channelId: string; messageId: string}): boolean {
 		const existing = ChannelMessages.get(action.channelId);
 		if (!existing) return false;
@@ -767,7 +745,6 @@ class Messages {
 		return true;
 	}
 
-	@action
 	handleRemoveReactionEmoji(action: {channelId: string; messageId: string; emoji: ReactionEmoji}): boolean {
 		const existing = ChannelMessages.get(action.channelId);
 		if (!existing) return false;
@@ -777,7 +754,6 @@ class Messages {
 		return true;
 	}
 
-	@action
 	handleMessagePreload(action: {messages: Record<ChannelId, WireMessage>}): boolean {
 		let hasChanges = false;
 		for (const [channelId, messageData] of Object.entries(action.messages)) {
@@ -785,7 +761,7 @@ class Messages {
 			Channels.handleMessageCreate({message: messageData});
 			const channelMessages = ChannelMessages.getOrCreate(channelId);
 			if (!channelMessages.has(messageData.id)) {
-				this.commitMessages(channelMessages.receiveMessage(messageData, false));
+				this.commitMessages(channelMessages.applyIncomingMessage(messageData, false));
 				hasChanges = true;
 			}
 		}
@@ -795,7 +771,6 @@ class Messages {
 		return hasChanges;
 	}
 
-	@action
 	handleOptimisticEdit(action: {channelId: string; messageId: string; content: string}): {
 		originalContent: string;
 		originalEditedTimestamp: string | null;
@@ -820,7 +795,6 @@ class Messages {
 		return rollbackData;
 	}
 
-	@action
 	handleEditRollback(action: {
 		channelId: string;
 		messageId: string;
@@ -829,7 +803,7 @@ class Messages {
 	}): void {
 		const {channelId, messageId, originalContent, originalEditedTimestamp} = action;
 		const existing = ChannelMessages.get(channelId);
-		if (!existing || !existing.has(messageId)) return;
+		if (!existing?.has(messageId)) return;
 		const updated = existing.update(messageId, (msg) =>
 			msg.withUpdates({
 				content: originalContent,

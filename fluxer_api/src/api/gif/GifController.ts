@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {GifProviderHeaderMiddleware} from '@app/api/gif/GifProviderHeaderMiddleware';
+import {resolveGifRequestCountry} from '@app/api/gif/GifRequestCountry';
+import {DefaultUserOnly, LoginRequired} from '@app/api/middleware/AuthMiddleware';
+import {RateLimitMiddleware} from '@app/api/middleware/RateLimitMiddleware';
+import {OpenAPI} from '@app/api/middleware/ResponseTypeMiddleware';
+import {RateLimitConfigs} from '@app/api/RateLimitConfig';
+import type {HonoApp, HonoEnv} from '@app/api/types/HonoEnv';
+import {Validator} from '@app/api/Validator';
 import {
 	GifFeaturedResponse,
+	GifListResponse,
 	GifLocaleQuery,
 	GifRegisterShareRequest,
-	GifResponse,
 	GifSearchQuery,
+	GifSearchSuggestionsResponse,
 } from '@fluxer/schema/src/domains/gif/GifSchemas';
 import type {Context, MiddlewareHandler} from 'hono';
 import {createMiddleware} from 'hono/factory';
-import {z} from 'zod';
-import {DefaultUserOnly, LoginRequired} from '../middleware/AuthMiddleware';
-import {RateLimitMiddleware} from '../middleware/RateLimitMiddleware';
-import {OpenAPI} from '../middleware/ResponseTypeMiddleware';
-import {RateLimitConfigs} from '../RateLimitConfig';
-import type {HonoApp, HonoEnv} from '../types/HonoEnv';
-import {Validator} from '../Validator';
-import {GifProviderHeaderMiddleware} from './GifProviderHeaderMiddleware';
 
 const TAGS = ['GIFs'];
 
@@ -34,8 +35,8 @@ const PREFIXES: ReadonlyArray<PrefixConfig> = [
 ];
 const DEPRECATION_NOTICE = 'Use /gifs/* instead - these vendor-specific paths are deprecated and will be removed.';
 
-function getCountry(ctx: Context<HonoEnv>): string {
-	return ctx.req.header('CF-IPCountry') || 'US';
+async function getCountry(ctx: Context<HonoEnv>): Promise<string> {
+	return resolveGifRequestCountry(ctx.req.raw);
 }
 
 function deprecationMiddleware(deprecated: boolean): MiddlewareHandler<HonoEnv> {
@@ -60,7 +61,7 @@ function registerRoutes(app: HonoApp, cfg: PrefixConfig) {
 		OpenAPI({
 			operationId: `search_${operationSuffix}`,
 			summary: `Search GIFs${deprecated ? ' (deprecated alias)' : ''}`,
-			responseSchema: z.array(GifResponse),
+			responseSchema: GifListResponse,
 			statusCode: 200,
 			security: ['bearerToken', 'sessionToken'],
 			tags: [...tags],
@@ -72,7 +73,8 @@ function registerRoutes(app: HonoApp, cfg: PrefixConfig) {
 		async (ctx) => {
 			const {q, locale} = ctx.req.valid('query');
 			const provider = await ctx.get('gifService').getActive();
-			return ctx.json(await provider.search({q, locale, country: getCountry(ctx)}));
+			const country = await getCountry(ctx);
+			return ctx.json(await provider.search({q, locale, country}));
 		},
 	);
 	app.get(
@@ -94,7 +96,8 @@ function registerRoutes(app: HonoApp, cfg: PrefixConfig) {
 		Validator('query', GifLocaleQuery),
 		async (ctx) => {
 			const provider = await ctx.get('gifService').getActive();
-			return ctx.json(await provider.getFeatured({locale: ctx.req.valid('query').locale, country: getCountry(ctx)}));
+			const country = await getCountry(ctx);
+			return ctx.json(await provider.getFeatured({locale: ctx.req.valid('query').locale, country}));
 		},
 	);
 	const trendingPath = prefix === '/gifs' ? `${prefix}/trending` : `${prefix}/trending-gifs`;
@@ -106,7 +109,7 @@ function registerRoutes(app: HonoApp, cfg: PrefixConfig) {
 		OpenAPI({
 			operationId: `get_trending_${operationSuffix}`,
 			summary: `Get trending GIFs${deprecated ? ' (deprecated alias)' : ''}`,
-			responseSchema: z.array(GifResponse),
+			responseSchema: GifListResponse,
 			statusCode: 200,
 			security: ['bearerToken', 'sessionToken'],
 			tags: [...tags],
@@ -117,10 +120,11 @@ function registerRoutes(app: HonoApp, cfg: PrefixConfig) {
 		Validator('query', GifLocaleQuery),
 		async (ctx) => {
 			const provider = await ctx.get('gifService').getActive();
+			const country = await getCountry(ctx);
 			return ctx.json(
 				await provider.getTrendingGifs({
 					locale: ctx.req.valid('query').locale,
-					country: getCountry(ctx),
+					country,
 				}),
 			);
 		},
@@ -145,7 +149,8 @@ function registerRoutes(app: HonoApp, cfg: PrefixConfig) {
 		async (ctx) => {
 			const {id, q, locale} = ctx.req.valid('json');
 			const provider = await ctx.get('gifService').getActive();
-			await provider.registerShare({id, q: q ?? '', locale, country: getCountry(ctx)});
+			const country = await getCountry(ctx);
+			await provider.registerShare({id, q: q ?? '', locale, country});
 			return ctx.body(null, 204);
 		},
 	);
@@ -157,7 +162,7 @@ function registerRoutes(app: HonoApp, cfg: PrefixConfig) {
 		OpenAPI({
 			operationId: `get_${operationSuffix}_search_suggestions`,
 			summary: `Get GIF search suggestions${deprecated ? ' (deprecated alias)' : ''}`,
-			responseSchema: z.array(z.string()),
+			responseSchema: GifSearchSuggestionsResponse,
 			statusCode: 200,
 			security: ['bearerToken', 'sessionToken'],
 			tags: [...tags],

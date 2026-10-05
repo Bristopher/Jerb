@@ -5,15 +5,23 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
 	CANARY_APP_URL,
+	CANARY_MIGRATED_APP_ORIGIN,
 	DEFAULT_WINDOW_HEIGHT,
 	DEFAULT_WINDOW_WIDTH,
 	MIN_WINDOW_HEIGHT,
 	MIN_WINDOW_WIDTH,
 	STABLE_APP_URL,
+	STABLE_MIGRATED_APP_ORIGIN,
 } from '@electron/common/Constants';
-import {getAppUrl, getCustomAppUrl, getDesktopWindowBehaviorSettings} from '@electron/common/DesktopConfig';
+import {
+	getAppUrl,
+	getAppUrlFallback,
+	getCustomAppUrl,
+	getDesktopWindowBehaviorSettings,
+} from '@electron/common/DesktopConfig';
 import {createChildLogger} from '@electron/common/Logger';
 import type {DesktopWindowBehaviorSettings} from '@electron/common/Types';
+import {createAppLoadRetry} from '@electron/main/AppLoadRetry';
 import {
 	shouldForwardRendererConsoleToMainLog,
 	shouldIgnoreWindowStateForLaunch,
@@ -21,21 +29,19 @@ import {
 } from '@electron/main/DesktopDebugInfo';
 import {hasActiveDesktopTray, refreshDesktopTrayMenu} from '@electron/main/DesktopTray';
 import {drainPendingDisplayMediaRequests, registerDisplayMediaRequestHandler} from '@electron/main/DisplayMedia';
-import {shouldRestoreHtmlFullscreenWindowBounds} from '@electron/main/HtmlFullscreenWindowBounds';
 import {shouldDisableV8CodeCache} from '@electron/main/LaunchOptions';
+import {t} from '@electron/main/MainI18n';
 import {openExternalDeduped} from '@electron/main/OpenExternal';
 import {registerSpellcheck} from '@electron/main/Spellcheck';
 import {resetStreamingPriority} from '@electron/main/StreamingPriority';
 import {getMainWindowRendererGoneAction} from '@electron/main/WindowRendererLifecycle';
 import {refreshWindowsBadgeOverlay} from '@electron/main/WindowsBadge';
-import {app, BrowserWindow, screen} from 'electron';
+import {app, BrowserWindow, dialog, screen} from 'electron';
 import log from 'electron-log';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const logger = createChildLogger('Window');
 const VISIBILITY_MARGIN = 32;
-const INITIAL_APP_LOAD_RETRY_DELAY_MS = 1000;
-const MAX_APP_LOAD_RETRY_DELAY_MS = 30000;
 const RENDERER_GONE_REPEAT_WINDOW_MS = 30000;
 const OPAQUE_WINDOW_BACKGROUND_COLOR = '#1a1a1a';
 const TRANSPARENT_WINDOW_BACKGROUND_COLOR = '#00000000';
@@ -54,14 +60,14 @@ const VOICE_POPOUT_WINDOW_NAME_LENGTH_MAX = 256;
 const VOICE_POPOUT_MIN_WIDTH = 360;
 const VOICE_POPOUT_MIN_HEIGHT = 240;
 const VOICE_POPOUT_WINDOWS_MAX = 8;
-const VOICE_POPOUT_TITLEBAR_HEIGHT_MAC = 28;
-const VOICE_POPOUT_TRAFFIC_LIGHT_DIAMETER = 14;
-const VOICE_POPOUT_TRAFFIC_LIGHT_POSITION = {
+const CUSTOM_TITLEBAR_HEIGHT_MAC = 32;
+const CUSTOM_TITLEBAR_TRAFFIC_LIGHT_DIAMETER = 14;
+const CUSTOM_TITLEBAR_TRAFFIC_LIGHT_POSITION = {
 	x: 12,
-	y: Math.round((VOICE_POPOUT_TITLEBAR_HEIGHT_MAC - VOICE_POPOUT_TRAFFIC_LIGHT_DIAMETER) / 2),
+	y: Math.round((CUSTOM_TITLEBAR_HEIGHT_MAC - CUSTOM_TITLEBAR_TRAFFIC_LIGHT_DIAMETER) / 2),
 };
 const trustedWebOrigins = new Set(
-	[STABLE_APP_URL, CANARY_APP_URL]
+	[STABLE_APP_URL, CANARY_APP_URL, STABLE_MIGRATED_APP_ORIGIN, CANARY_MIGRATED_APP_ORIGIN]
 		.map((url) => {
 			try {
 				return new URL(url).origin;
@@ -85,18 +91,6 @@ const trustedRendererPermissionTypes = new Set([
 ]);
 const POPOUT_NAMESPACE = 'fluxer_';
 
-function shouldRetryAppLoadFailure(errorCode: number): boolean {
-	return errorCode < 0 && errorCode !== -3;
-}
-
-function getElectronLoadErrorCode(error: unknown): number | null {
-	const message = error instanceof Error ? error.message : String(error);
-	const match = /\(([-\d]+)\)/.exec(message);
-	if (!match) return null;
-	const value = Number.parseInt(match[1], 10);
-	return Number.isFinite(value) ? value : null;
-}
-
 function getOrigin(url?: string): string | null {
 	if (!url) return null;
 	try {
@@ -107,7 +101,7 @@ function getOrigin(url?: string): string | null {
 	}
 }
 
-function isTrustedOrigin(url?: string): boolean {
+export function isTrustedOrigin(url?: string): boolean {
 	const origin = getOrigin(url);
 	if (!origin) return false;
 	if (trustedWebOrigins.has(origin)) return true;
@@ -146,7 +140,6 @@ interface CreateWindowOptions {
 let mainWindow: BrowserWindow | null = null;
 let windowStateFile: string;
 let isQuitting = false;
-let initialAcceptFirstMouseOnFocus: boolean | null = null;
 let initialUseNativeTitleBar: boolean | null = null;
 let initialAllowTransparency: boolean | null = null;
 let themeStudioPopoutWindow: BrowserWindow | null = null;
@@ -159,6 +152,7 @@ const windowsHtmlFullscreenStates = new WeakMap<
 	BrowserWindow,
 	{resizable: boolean; bounds: Bounds; isMaximized: boolean; customChromeGuardActive: boolean}
 >();
+let lastGoodWindowBounds: Bounds | null = null;
 
 function getWindowStateFile(): string {
 	if (!windowStateFile) {
@@ -296,6 +290,7 @@ function saveWindowBounds(): void {
 			height: bounds.height,
 			isMaximized,
 		};
+		lastGoodWindowBounds = bounds;
 		const filePath = getWindowStateFile();
 		fs.writeFileSync(filePath, JSON.stringify(windowState, null, 2), 'utf-8');
 		log.debug('Saved window bounds:', windowState);
@@ -328,12 +323,6 @@ function shouldHideMainWindowOnMinimize(): boolean {
 
 export function getMainWindow(): BrowserWindow | null {
 	return mainWindow;
-}
-
-export function desktopFirstClickPassThroughPendingRestart(): boolean {
-	if (process.platform !== 'darwin') return false;
-	if (initialAcceptFirstMouseOnFocus === null) return false;
-	return getDesktopWindowBehaviorSettings().firstClickPassThroughWhenUnfocused !== initialAcceptFirstMouseOnFocus;
 }
 
 export function getActiveUseNativeTitleBar(): boolean {
@@ -501,10 +490,12 @@ function enterWindowsHtmlFullscreenChromeGuard(window: BrowserWindow): void {
 	if (process.platform !== 'win32') return;
 	if (windowsHtmlFullscreenStates.has(window)) return;
 	const customChromeGuardActive = !getActiveUseNativeTitleBar();
+	const bounds = lastGoodWindowBounds ?? window.getNormalBounds();
+	const isMaximized = window.isMaximized();
 	windowsHtmlFullscreenStates.set(window, {
 		resizable: window.isResizable(),
-		bounds: window.getNormalBounds(),
-		isMaximized: window.isMaximized(),
+		bounds,
+		isMaximized,
 		customChromeGuardActive,
 	});
 	if (!customChromeGuardActive) return;
@@ -516,32 +507,10 @@ function restoreWindowsHtmlFullscreenBounds(
 	window: BrowserWindow,
 	previous: {bounds: Bounds; isMaximized: boolean},
 ): void {
-	const restoreIfNeeded = () => {
-		if (!isAliveWindow(window)) return;
-		if (windowsHtmlFullscreenStates.has(window)) return;
-		const currentBounds = window.getBounds();
-		const display = screen.getDisplayMatching(currentBounds);
-		if (
-			!shouldRestoreHtmlFullscreenWindowBounds({
-				previousBounds: previous.bounds,
-				currentBounds,
-				displayBounds: display.bounds,
-				wasMaximized: previous.isMaximized,
-				isMaximized: window.isMaximized(),
-			})
-		) {
-			return;
-		}
-		logger.info('Restoring window bounds after HTML fullscreen exit', {
-			currentBounds,
-			restoredBounds: previous.bounds,
-			displayBounds: display.bounds,
-		});
-		window.setBounds(previous.bounds);
-		saveWindowBounds();
-	};
-	setTimeout(restoreIfNeeded, 0);
-	setTimeout(restoreIfNeeded, 100);
+	if (!isAliveWindow(window) || windowsHtmlFullscreenStates.has(window)) return;
+	if (previous.isMaximized || window.isMaximized()) return;
+	window.setBounds(previous.bounds);
+	saveWindowBounds();
 }
 
 function leaveWindowsHtmlFullscreenChromeGuard(window: BrowserWindow): void {
@@ -683,7 +652,7 @@ function getVoicePopoutWindowOptions(): Electron.BrowserWindowConstructorOptions
 		...getTitleBarWindowOptions(getActiveUseNativeTitleBar()),
 		minWidth: VOICE_POPOUT_MIN_WIDTH,
 		minHeight: VOICE_POPOUT_MIN_HEIGHT,
-		trafficLightPosition: isMac ? VOICE_POPOUT_TRAFFIC_LIGHT_POSITION : undefined,
+		trafficLightPosition: isMac ? CUSTOM_TITLEBAR_TRAFFIC_LIGHT_POSITION : undefined,
 		backgroundColor: getWindowBackgroundColor(false),
 		transparent: false,
 		hasShadow: getWindowHasShadow(false),
@@ -749,11 +718,9 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
 	const desktopWindowBehavior = getDesktopWindowBehaviorSettings();
 	const allowTransparency = desktopWindowBehavior.allowTransparency;
 	const useNativeTitleBar = getEffectiveUseNativeTitleBar(desktopWindowBehavior);
-	const acceptFirstMouseOnFocus = isMac && desktopWindowBehavior.firstClickPassThroughWhenUnfocused;
-	initialAcceptFirstMouseOnFocus = acceptFirstMouseOnFocus;
+	const acceptFirstMouseOnFocus = isMac;
 	initialUseNativeTitleBar = useNativeTitleBar;
 	initialAllowTransparency = allowTransparency;
-	const appUrl = getAppUrl();
 	const windowOptions: Electron.BrowserWindowConstructorOptions = {
 		width: windowWidth,
 		height: windowHeight,
@@ -764,9 +731,9 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
 		transparent: allowTransparency,
 		hasShadow: getWindowHasShadow(allowTransparency),
 		...getTitleBarWindowOptions(useNativeTitleBar),
-		trafficLightPosition: isMac ? {x: 9, y: 9} : undefined,
+		trafficLightPosition: isMac ? CUSTOM_TITLEBAR_TRAFFIC_LIGHT_POSITION : undefined,
 		acceptFirstMouse: acceptFirstMouseOnFocus,
-		webPreferences: getSharedWebPreferences(allowTransparency, useNativeTitleBar, appUrl),
+		webPreferences: getSharedWebPreferences(allowTransparency, useNativeTitleBar, getAppUrl()),
 	};
 	if (isLinux) {
 		const iconPath = getLinuxWindowIconPath();
@@ -783,6 +750,7 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
 	mainWindow = new BrowserWindow(windowOptions);
 	mainWindowRendererGone = false;
 	installHtmlFullscreenChromeGuard(mainWindow);
+	lastGoodWindowBounds = mainWindow.getNormalBounds();
 	logPhase('browser-window');
 	if (savedBounds?.isMaximized) {
 		mainWindow.maximize();
@@ -995,60 +963,55 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
 	});
 	registerDisplayMediaRequestHandler(session, webContents);
 	logPhase('handlers');
-	let appLoadRetryAttempt = 0;
-	let appLoadRetryTimer: NodeJS.Timeout | null = null;
-	const clearAppLoadRetry = () => {
+	let appLoadFailurePrompt: AbortController | null = null;
+	const dismissAppLoadFailurePrompt = () => {
+		appLoadFailurePrompt?.abort();
+		appLoadFailurePrompt = null;
+	};
+	const appLoadRetry = createAppLoadRetry({
+		webContents,
+		appUrl: getAppUrl(),
+		logger,
+		isTrustedUrl: isTrustedOrigin,
+		getFallbackUrl: getAppUrlFallback,
+		onCommitted: dismissAppLoadFailurePrompt,
+		onRepeatedFailure: (failure) => {
+			const window = mainWindow;
+			if (appLoadFailurePrompt || !isAliveWindow(window) || !window.isVisible()) return;
+			const prompt = new AbortController();
+			appLoadFailurePrompt = prompt;
+			void dialog
+				.showMessageBox(window, {
+					type: 'warning',
+					buttons: [t('desktop.appLoad.retry'), t('desktop.tray.quit')],
+					defaultId: 0,
+					cancelId: 0,
+					title: t('desktop.appLoad.failedTitle'),
+					message: t('desktop.appLoad.failedMessage'),
+					detail: `${failure.errorDescription} (${failure.errorCode})\n${failure.url}`,
+					noLink: true,
+					signal: prompt.signal,
+				})
+				.then(({response}) => {
+					if (appLoadFailurePrompt === prompt) appLoadFailurePrompt = null;
+					if (prompt.signal.aborted || isQuitting) return;
+					if (response === 1) {
+						app.quit();
+						return;
+					}
+					appLoadRetry.retryNow();
+				});
+		},
+	});
+	webContents.on('did-finish-load', () => {
 		rendererGoneReloaded = false;
 		mainWindowRendererGone = false;
-		if (appLoadRetryTimer) {
-			clearTimeout(appLoadRetryTimer);
-			appLoadRetryTimer = null;
-		}
-		appLoadRetryAttempt = 0;
-	};
-	const scheduleAppLoadRetry = (reason: string, detail?: Record<string, unknown>) => {
-		if (!mainWindow || mainWindow.isDestroyed()) return;
-		if (appLoadRetryTimer) return;
-		const delay = Math.min(INITIAL_APP_LOAD_RETRY_DELAY_MS * 2 ** appLoadRetryAttempt, MAX_APP_LOAD_RETRY_DELAY_MS);
-		appLoadRetryAttempt += 1;
-		logger.warn('Scheduling app load retry', {reason, delay, attempt: appLoadRetryAttempt, ...detail});
-		appLoadRetryTimer = setTimeout(() => {
-			appLoadRetryTimer = null;
-			if (!mainWindow || mainWindow.isDestroyed()) return;
-			if (mainWindow.webContents.isLoadingMainFrame()) {
-				scheduleAppLoadRetry('main-frame-still-loading');
-				return;
-			}
-			mainWindow.loadURL(appUrl).catch((error) => {
-				scheduleAppLoadRetry('load-url-rejected', {error});
-			});
-		}, delay);
-	};
-	webContents.on('did-finish-load', clearAppLoadRetry);
-	webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-		if (isMainFrame) {
-			logger.error('App main-frame load failed', {errorCode, errorDescription, validatedURL});
-		}
-		if (!isMainFrame || !isTrustedOrigin(validatedURL) || !shouldRetryAppLoadFailure(errorCode)) {
-			return;
-		}
-		scheduleAppLoadRetry('did-fail-load', {errorCode, errorDescription, validatedURL});
 	});
-	const loadAppUrl = (): void => {
-		if (!mainWindow || mainWindow.isDestroyed()) return;
-		logger.info('Loading app URL', {appUrl});
-		mainWindow.loadURL(appUrl).catch((error) => {
-			const errorCode = getElectronLoadErrorCode(error);
-			if (errorCode !== null && !shouldRetryAppLoadFailure(errorCode)) {
-				logger.info('Ignoring non-retryable initial app load rejection', {errorCode});
-				return;
-			}
-			logger.error('Failed to load app URL:', error);
-			scheduleAppLoadRetry('initial-load-url-rejected', {error});
-		});
+	void clearStartupRenderingCaches(session).then(() => {
+		if (!isAliveWindow(mainWindow)) return;
+		appLoadRetry.start();
 		logPhase('load-url-dispatched');
-	};
-	void clearStartupRenderingCaches(session).then(loadAppUrl);
+	});
 	webContents.on('will-navigate', (event, url) => {
 		if (!isTrustedOrigin(url)) {
 			event.preventDefault();
@@ -1088,12 +1051,16 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
 				title: isThemeStudioPopout ? THEME_STUDIO_POPOUT_TITLE : undefined,
 				minWidth: isThemeStudioPopout ? THEME_STUDIO_POPOUT_MIN_WIDTH : undefined,
 				minHeight: isThemeStudioPopout ? THEME_STUDIO_POPOUT_MIN_HEIGHT : undefined,
-				trafficLightPosition: isMac ? {x: 12, y: 5} : undefined,
+				trafficLightPosition: isMac ? CUSTOM_TITLEBAR_TRAFFIC_LIGHT_POSITION : undefined,
 				backgroundColor: getWindowBackgroundColor(allowPopoutTransparency),
 				transparent: allowPopoutTransparency,
 				hasShadow: getWindowHasShadow(allowPopoutTransparency),
 				show: true,
-				webPreferences: getSharedWebPreferences(allowPopoutTransparency, getActiveUseNativeTitleBar(), appUrl),
+				webPreferences: getSharedWebPreferences(
+					allowPopoutTransparency,
+					getActiveUseNativeTitleBar(),
+					appLoadRetry.getAppUrl(),
+				),
 			};
 			return {action: 'allow', overrideBrowserWindowOptions};
 		}

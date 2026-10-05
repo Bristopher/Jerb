@@ -3,9 +3,14 @@
 use async_trait::async_trait;
 use bytes::Bytes;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
+
+const NATS_SUBSCRIPTION_CAPACITY: usize = 8_192;
+const SLOW_CONSUMER_LOG_INTERVAL_MS: u64 = 1_000;
+const SLOW_CONSUMER_LOG_NEVER_MS: u64 = u64::MAX;
 
 #[async_trait]
 pub trait Transport: Clone + Send + Sync + 'static {
@@ -57,6 +62,29 @@ where
     Ok(())
 }
 
+pub(crate) async fn reply_bytes(
+    message: &impl TransportMessage,
+    transport: &impl Transport,
+    payload: &[u8],
+) {
+    if let Err(error) = reply_message(message, transport, payload).await {
+        debug!(error = %error, subject = message.subject(), "failed to send service reply");
+    }
+}
+
+pub(crate) async fn reply_json_error(
+    message: &impl TransportMessage,
+    transport: &impl Transport,
+    code: &str,
+) {
+    if !message.has_reply() {
+        return;
+    }
+    let payload = serde_json::to_vec(&serde_json::json!({ "error": code }))
+        .expect("service error responses contain only a JSON-serializable string");
+    reply_bytes(message, transport, &payload).await;
+}
+
 #[derive(Clone)]
 pub struct NatsTransport {
     client: async_nats::Client,
@@ -72,12 +100,14 @@ pub struct NatsMessage {
 }
 
 impl NatsTransport {
-    pub async fn connect(url: &str) -> anyhow::Result<Self> {
+    pub async fn connect(url: &str, auth_token: Option<&str>) -> anyhow::Result<Self> {
         let reconnect_notify = Arc::new(Notify::new());
 
         let event_notify = reconnect_notify.clone();
+        let slow_consumer_last_log_ms = Arc::new(AtomicU64::new(SLOW_CONSUMER_LOG_NEVER_MS));
         let options = async_nats::ConnectOptions::new().event_callback(move |event| {
             let notify = event_notify.clone();
+            let slow_consumer_last_log_ms = slow_consumer_last_log_ms.clone();
             async move {
                 match event {
                     async_nats::Event::Connected => {
@@ -91,7 +121,12 @@ impl NatsTransport {
                         warn!("NATS server entering lame duck mode");
                     }
                     async_nats::Event::SlowConsumer(sid) => {
-                        warn!(subscription_id = sid, "NATS slow consumer detected");
+                        if should_log_slow_consumer(
+                            crate::metrics::now_ms().max(0) as u64,
+                            &slow_consumer_last_log_ms,
+                        ) {
+                            warn!(subscription_id = sid, "NATS slow consumer detected");
+                        }
                     }
                     other => {
                         info!(event = %other, "NATS event");
@@ -100,7 +135,15 @@ impl NatsTransport {
             }
         });
 
-        let client = options.connect(url).await?;
+        let options = match auth_token {
+            Some(token) => options.token(token.to_owned()),
+            None => options,
+        };
+
+        let client = options
+            .subscription_capacity(NATS_SUBSCRIPTION_CAPACITY)
+            .connect(url)
+            .await?;
         info!(url, "connected to NATS");
 
         Ok(Self {
@@ -140,6 +183,23 @@ impl NatsTransport {
 
     pub fn is_connected(&self) -> bool {
         <Self as Transport>::is_connected(self)
+    }
+}
+
+fn should_log_slow_consumer(now_ms: u64, last_log_ms: &AtomicU64) -> bool {
+    let mut last = last_log_ms.load(Ordering::Relaxed);
+    loop {
+        if last != SLOW_CONSUMER_LOG_NEVER_MS
+            && now_ms.saturating_sub(last) < SLOW_CONSUMER_LOG_INTERVAL_MS
+        {
+            return false;
+        }
+
+        match last_log_ms.compare_exchange_weak(last, now_ms, Ordering::Relaxed, Ordering::Relaxed)
+        {
+            Ok(_) => return true,
+            Err(actual) => last = actual,
+        }
     }
 }
 
@@ -228,6 +288,40 @@ impl TransportMessage for NatsMessage {
 impl NatsMessage {
     pub async fn reply(&self, transport: &NatsTransport, payload: &[u8]) -> anyhow::Result<()> {
         reply_message(self, transport, payload).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slow_consumer_logs_initial_event_then_throttles() {
+        let last_log_ms = AtomicU64::new(SLOW_CONSUMER_LOG_NEVER_MS);
+
+        assert!(should_log_slow_consumer(10, &last_log_ms));
+        assert!(!should_log_slow_consumer(1_009, &last_log_ms));
+        assert!(should_log_slow_consumer(1_010, &last_log_ms));
+    }
+
+    #[test]
+    fn slow_consumer_throttle_allows_one_racing_logger() {
+        let last_log_ms = Arc::new(AtomicU64::new(SLOW_CONSUMER_LOG_NEVER_MS));
+        let logged = Arc::new(AtomicU64::new(0));
+
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                let last_log_ms = last_log_ms.clone();
+                let logged = logged.clone();
+                scope.spawn(move || {
+                    if should_log_slow_consumer(42, &last_log_ms) {
+                        logged.fetch_add(1, Ordering::Relaxed);
+                    }
+                });
+            }
+        });
+
+        assert_eq!(logged.load(Ordering::Relaxed), 1);
     }
 }
 

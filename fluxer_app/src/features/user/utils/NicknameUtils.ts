@@ -5,7 +5,9 @@ import GuildMembers from '@app/features/member/state/GuildMembers';
 import SelectedGuild from '@app/features/navigation/state/SelectedGuild';
 import Relationships from '@app/features/relationship/state/Relationships';
 import StreamerMode from '@app/features/streamer_mode/state/StreamerMode';
+import {noteText} from '@app/features/theme/fonts/ScriptFontLoader';
 import type {User} from '@app/features/user/models/User';
+import {formatUserTag} from '@app/features/user/utils/UserTagUtils';
 
 export interface UserDisplayNameLike {
 	username: string;
@@ -28,12 +30,24 @@ export function formatTagForStreamerMode(tag: string): string {
 	return StreamerMode.shouldTruncateUsernames ? truncateStreamerModeName(tag) : tag;
 }
 
-export function formatUserTagForStreamerMode(user: Pick<User, 'tag' | 'username' | 'discriminator'>): string {
-	return formatTagForStreamerMode(user.tag || `${user.username}#${user.discriminator}`);
+export function formatUserTagForStreamerMode(
+	user: Pick<User, 'tag' | 'username' | 'discriminator'> & {bot?: boolean},
+): string {
+	return formatTagForStreamerMode(user.tag || formatUserTag(user));
+}
+
+export function formatNicknameForStreamerMode(nickname: string): string {
+	const resolved = formatNameForStreamerMode(nickname);
+	noteText(resolved);
+	return resolved;
 }
 
 export function getDisplayName(user: UserDisplayNameLike): string {
-	return formatNameForStreamerMode(user.displayName || user.globalName || user.global_name || user.username || '');
+	const name = formatNameForStreamerMode(
+		user.displayName || user.globalName || user.global_name || user.username || '',
+	);
+	noteText(name);
+	return name;
 }
 
 export function getNickname(user: User, guildId?: string | null, channelId?: string): string {
@@ -55,5 +69,5 @@ export function getNickname(user: User, guildId?: string | null, channelId?: str
 			name = channel.nicks[user.id];
 		}
 	}
-	return formatNameForStreamerMode(name);
+	return formatNicknameForStreamerMode(name);
 }

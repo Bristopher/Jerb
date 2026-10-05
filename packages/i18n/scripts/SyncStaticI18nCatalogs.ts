@@ -77,7 +77,7 @@ const CATALOGS: Array<StaticCatalogConfig> = [
 		sourceExportName: 'ERROR_I18N_MESSAGES',
 		weblateDir: path.join(REPO_ROOT, 'packages/errors/src/i18n/weblate'),
 		localeTsDir: path.join(REPO_ROOT, 'packages/errors/src/i18n/locales'),
-		defineImportPath: '../ErrorI18nMessages',
+		defineImportPath: '@fluxer/errors/src/i18n/ErrorI18nMessages',
 		defineFunctionName: 'defineErrorI18nLocaleMessages',
 		exportPrefix: 'ERROR_I18N',
 	},
@@ -88,7 +88,7 @@ const CATALOGS: Array<StaticCatalogConfig> = [
 		sourceExportName: 'EMAIL_I18N_MESSAGES',
 		weblateDir: path.join(REPO_ROOT, 'fluxer_api/pkgs/email/src/email_i18n/weblate'),
 		localeTsDir: path.join(REPO_ROOT, 'fluxer_api/pkgs/email/src/email_i18n/locales'),
-		defineImportPath: '../EmailI18nMessages',
+		defineImportPath: '@pkgs/email/src/email_i18n/EmailI18nMessages',
 		defineFunctionName: 'defineEmailI18nLocaleMessages',
 		exportPrefix: 'EMAIL_I18N',
 	},
@@ -246,7 +246,7 @@ function renderTs(config: StaticCatalogConfig, locale: StaticLocale, catalog: Ca
 	const name = exportName(config, locale);
 	return `${GENERATED_HEADER}import {${config.defineFunctionName}} from '${config.defineImportPath}';
 
-export const ${name} = ${config.defineFunctionName}(${JSON.stringify(catalog, null, '\t')});
+const ${name} = ${config.defineFunctionName}(${JSON.stringify(catalog, null, '\t')});
 
 export default ${name};
 `;

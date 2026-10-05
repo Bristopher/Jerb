@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type {UserID} from '@app/api/BrandedTypes';
+import {createGuildID, createRoleID} from '@app/api/BrandedTypes';
+import {Config} from '@app/api/Config';
+import {SYSTEM_USER_ID} from '@app/api/constants/Core';
+import type {GiftCodeDurationType} from '@app/api/database/types/PaymentTypes';
+import type {UserRow} from '@app/api/database/types/UserTypes';
+import type {IGuildRepositoryAggregate} from '@app/api/guild/repositories/IGuildRepositoryAggregate';
+import type {GuildService} from '@app/api/guild/services/GuildService';
+import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
+import {Logger} from '@app/api/Logger';
+import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
+import {addGiftCodeDuration} from '@app/api/models/GiftCode';
+import type {User} from '@app/api/models/User';
+import type {IUserRepository} from '@app/api/user/IUserRepository';
+import {clearPerksSanitizedFlag, createPremiumClearPatch, getEffectivePremiumUntil} from '@app/api/user/UserHelpers';
+import {mapUserToPrivateResponse} from '@app/api/user/UserMappers';
 import {UserPremiumTypes} from '@fluxer/constants/src/UserConstants';
 import {MissingAccessError} from '@fluxer/errors/src/domains/core/MissingAccessError';
 import {StripeError} from '@fluxer/errors/src/domains/payment/StripeError';
-import type {UserID} from '../../BrandedTypes';
-import {createGuildID} from '../../BrandedTypes';
-import {Config} from '../../Config';
-import type {GiftCodeDurationType} from '../../database/types/PaymentTypes';
-import type {UserRow} from '../../database/types/UserTypes';
-import type {IGuildRepositoryAggregate} from '../../guild/repositories/IGuildRepositoryAggregate';
-import type {GuildService} from '../../guild/services/GuildService';
-import type {IGatewayService} from '../../infrastructure/IGatewayService';
-import {Logger} from '../../Logger';
-import {createRequestCache} from '../../middleware/RequestCacheMiddleware';
-import {addGiftCodeDuration} from '../../models/GiftCode';
-import type {User} from '../../models/User';
-import type {IUserRepository} from '../../user/IUserRepository';
-import {createPremiumClearPatch} from '../../user/UserHelpers';
-import {mapUserToPrivateResponse} from '../../user/UserMappers';
 
 export class StripePremiumService {
 	constructor(
@@ -61,6 +62,7 @@ export class StripePremiumService {
 				premium_will_cancel: false,
 				premium_billing_cycle: billingCycle,
 				premium_grace_ends_at: null,
+				premium_flags: clearPerksSanitizedFlag(user.premiumFlags),
 			},
 			user.toRow(),
 		);
@@ -89,6 +91,7 @@ export class StripePremiumService {
 				premium_since: this.resolvePremiumSince(user.premiumSince, premiumSinceAnchor, now),
 				premium_until: null,
 				premium_lifetime_sequence: visionarySequence,
+				premium_flags: clearPerksSanitizedFlag(user.premiumFlags),
 				has_ever_purchased: hasEverPurchased,
 				premium_will_cancel: false,
 				premium_billing_cycle: null,
@@ -126,6 +129,7 @@ export class StripePremiumService {
 		};
 		if ((user.premiumType ?? 0) <= 0) {
 			patch.premium_type = premiumType;
+			patch.premium_flags = clearPerksSanitizedFlag(user.premiumFlags);
 			patch.premium_since = this.resolvePremiumSince(user.premiumSince, null, now);
 		}
 		if (hasEverPurchased && !user.hasEverPurchased) {
@@ -229,6 +233,10 @@ export class StripePremiumService {
 		if (user.premiumType === UserPremiumTypes.LIFETIME) {
 			return false;
 		}
+		const effective = getEffectivePremiumUntil(user);
+		if (effective != null && Date.now() <= effective.getTime()) {
+			return false;
+		}
 		const updatedUser = await this.userRepository.patchUpsert(userId, createPremiumClearPatch(), user.toRow());
 		await this.dispatchUser(updatedUser);
 		Logger.debug({userId}, 'Premium grace period ended early');
@@ -286,7 +294,12 @@ export class StripePremiumService {
 		if (!Config.instance.visionariesGuildId) {
 			throw new StripeError('Visionaries guild id not configured');
 		}
+		if (!Config.instance.visionariesGuildVisionaryRoleId) {
+			throw new StripeError('Visionaries guild visionary role id not configured');
+		}
 		const visionariesGuildId = createGuildID(BigInt(Config.instance.visionariesGuildId));
+		const visionaryRoleId = createRoleID(BigInt(Config.instance.visionariesGuildVisionaryRoleId));
+		const requestCache = createRequestCache();
 		const existingMember = await this.guildRepository.getMember(visionariesGuildId, userId);
 		if (!existingMember) {
 			await this.guildService.members.addUserToGuild({
@@ -294,9 +307,25 @@ export class StripePremiumService {
 				guildId: visionariesGuildId,
 				sendJoinMessage: true,
 				skipBanCheck: true,
-				requestCache: createRequestCache(),
+				skipAccountLimitCheck: true,
+				requestCache,
 			});
 			Logger.debug({userId, guildId: visionariesGuildId}, 'Added visionary user to visionaries guild');
+		}
+
+		try {
+			await this.guildService.members.systemAddMemberRole({
+				targetId: userId,
+				guildId: visionariesGuildId,
+				roleId: visionaryRoleId,
+				initiatorId: SYSTEM_USER_ID,
+				requestCache,
+			});
+		} catch (error) {
+			Logger.error(
+				{userId, guildId: visionariesGuildId, roleId: visionaryRoleId, error},
+				'Failed to add visionary role to a rejoining visionary.',
+			);
 		}
 	}
 

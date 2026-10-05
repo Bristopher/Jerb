@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
-import {UserFlags} from '@fluxer/constants/src/UserConstants';
-import {afterAll, beforeAll, beforeEach, describe, expect, test} from 'vitest';
-import {createTestAccount, unclaimAccount} from '../../auth/tests/AuthTestUtils';
-import {authorizeBot, createTestBotAccount} from '../../bot/tests/BotTestUtils';
+import {createTestAccount, unclaimAccount} from '@app/api/auth/tests/AuthTestUtils';
+import {createChannelID, createUserID} from '@app/api/BrandedTypes';
+import {authorizeBot, createTestBotAccount} from '@app/api/bot/tests/BotTestUtils';
 import {
 	acceptInvite,
 	blockUser,
@@ -13,14 +11,21 @@ import {
 	createFriendship,
 	createGroupDmChannel,
 	createGuild,
+	deleteChannel,
 	getChannel,
 	type MinimalChannelResponse,
 	sendChannelMessage,
-} from '../../channel/tests/ChannelTestUtils';
-import {ensureSessionStarted} from '../../message/tests/MessageTestUtils';
-import {type ApiTestHarness, createApiTestHarness} from '../../test/ApiTestHarness';
-import {HTTP_STATUS} from '../../test/TestConstants';
-import {createBuilder} from '../../test/TestRequestBuilder';
+} from '@app/api/channel/tests/ChannelTestUtils';
+import {SYSTEM_USER_ID} from '@app/api/constants/Core';
+import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
+import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
+import {HTTP_STATUS} from '@app/api/test/TestConstants';
+import {createBuilder} from '@app/api/test/TestRequestBuilder';
+import {UserRepository} from '@app/api/user/repositories/UserRepository';
+import {FLUXERBOT_ID} from '@fluxer/constants/src/AppConstants';
+import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {UserFlags} from '@fluxer/constants/src/UserConstants';
+import {afterAll, beforeAll, beforeEach, describe, expect, test} from 'vitest';
 
 interface PrivateChannelsResponse extends Array<MinimalChannelResponse> {}
 
@@ -104,7 +109,7 @@ describe('UserChannelService', () => {
 				.expect(HTTP_STATUS.NOT_FOUND, 'UNKNOWN_USER')
 				.execute();
 		});
-		test('cannot create DM with blocked user', async () => {
+		test('can create DM with a user who blocked you', async () => {
 			const user1 = await createTestAccount(harness);
 			const user2 = await createTestAccount(harness);
 			const guild = await createGuild(harness, user1.token, 'Test Community');
@@ -112,11 +117,16 @@ describe('UserChannelService', () => {
 			const invite = await createChannelInvite(harness, user1.token, systemChannel.id);
 			await acceptInvite(harness, user2.token, invite.code);
 			await blockUser(harness, user1, user2.userId);
-			await createBuilder(harness, user1.token)
-				.post('/users/@me/channels')
-				.body({recipient_id: user2.userId})
-				.expect(HTTP_STATUS.BAD_REQUEST, 'CANNOT_SEND_MESSAGES_TO_USER')
-				.execute();
+			const channel = await createDmChannel(harness, user1.token, user2.userId);
+			expect(channel.id).toBeDefined();
+			expect(channel.type).toBe(ChannelTypes.DM);
+		});
+		test('can create DM with a user who shares no mutual community', async () => {
+			const user1 = await createTestAccount(harness);
+			const user2 = await createTestAccount(harness);
+			const channel = await createDmChannel(harness, user1.token, user2.userId);
+			expect(channel.id).toBeDefined();
+			expect(channel.type).toBe(ChannelTypes.DM);
 		});
 		test('unclaimed account cannot create DM', async () => {
 			const user1 = await createTestAccount(harness);
@@ -148,6 +158,32 @@ describe('UserChannelService', () => {
 			await blockUser(harness, user1, user2.userId);
 			const channel2 = await createDmChannel(harness, user1.token, user2.userId);
 			expect(channel2.id).toBe(channel1.id);
+		});
+		test('reopening closed system user DM accepts recipient_id 0', async () => {
+			const user = await createTestAccount(harness);
+			const userId = createUserID(BigInt(user.userId));
+			const channelId = createChannelID(1000000000000000001n);
+			const userRepository = new UserRepository();
+			const channel = await userRepository.createDmChannelAndState(userId, SYSTEM_USER_ID, channelId);
+			await userRepository.openPrivateChannelForUser(userId, channel);
+			await deleteChannel(harness, user.token, channelId.toString());
+			const reopened = await createBuilder<MinimalChannelResponse>(harness, user.token)
+				.post('/users/@me/channels')
+				.body({recipient_id: FLUXERBOT_ID})
+				.expect(HTTP_STATUS.OK)
+				.execute();
+			expect(reopened.id).toBe(channelId.toString());
+			expect(reopened.type).toBe(ChannelTypes.DM);
+		});
+		test('can create new system user DM without friendship or mutual guilds', async () => {
+			const user = await createTestAccount(harness);
+			const channel = await createBuilder<MinimalChannelResponse>(harness, user.token)
+				.post('/users/@me/channels')
+				.body({recipient_id: FLUXERBOT_ID})
+				.expect(HTTP_STATUS.OK)
+				.execute();
+			expect(channel.id).toBeDefined();
+			expect(channel.type).toBe(ChannelTypes.DM);
 		});
 	});
 	describe('Group DM creation', () => {

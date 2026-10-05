@@ -3,14 +3,17 @@
 mod app_dev_server;
 mod app_proxy;
 mod app_wasm;
+mod appimage;
 mod calver;
 mod ci_workflow;
 mod common;
 mod desktop;
 mod desktop_native;
+mod functions;
 mod gateway;
+mod image_set;
+mod release;
 mod schema;
-mod static_bucket;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -33,13 +36,11 @@ enum Command {
     BuildDesktopNativeAddon(desktop_native::BuildDesktopNativeAddonArgs),
     BuildGatewayNifs(gateway::BuildGatewayNifsArgs),
     Ci(ci_workflow::CiArgs),
-    CiScripts(ci_workflow::CiScriptsArgs),
     CleanSchemaGeneratedFiles(schema::CleanSchemaGeneratedFilesArgs),
     Gateway(gateway::GatewayArgs),
-    RepairStaticAssetMetadata(static_bucket::RepairStaticAssetMetadataArgs),
+    ImageSet(image_set::ImageSetArgs),
+    Release(release::ReleaseArgs),
     ResolveCalver(calver::ResolveCalverArgs),
-    SyncStaticBucket(static_bucket::SyncStaticBucketArgs),
-    TestWebrtcSenderRust(desktop_native::TestWebrtcSenderRustArgs),
 }
 
 pub async fn run() -> Result<()> {
@@ -54,14 +55,10 @@ pub async fn run() -> Result<()> {
         }
         Command::BuildGatewayNifs(args) => gateway::run_build_gateway_nifs(args),
         Command::Ci(args) => ci_workflow::run_ci(args).await,
-        Command::CiScripts(args) => ci_workflow::run_ci_scripts(args).await,
         Command::CleanSchemaGeneratedFiles(args) => schema::run_clean_generated_files(args),
         Command::Gateway(args) => gateway::run_gateway(args),
-        Command::RepairStaticAssetMetadata(args) => {
-            static_bucket::repair_asset_metadata(args).await
-        }
+        Command::ImageSet(args) => image_set::run(args),
+        Command::Release(args) => release::run(args).await,
         Command::ResolveCalver(args) => calver::run(args),
-        Command::SyncStaticBucket(args) => static_bucket::run(args).await,
-        Command::TestWebrtcSenderRust(args) => desktop_native::run_test_webrtc_sender_rust(args),
     }
 }

@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
-import type {ApiTestHarness} from '../../test/ApiTestHarness';
-import {createBuilder, createBuilderWithoutAuth} from '../../test/TestRequestBuilder';
 import {
 	clearTestEmails,
 	createAuthHarness,
@@ -10,7 +7,10 @@ import {
 	findLastTestEmail,
 	listTestEmails,
 	loginAccount,
-} from './AuthTestUtils';
+} from '@app/api/auth/tests/AuthTestUtils';
+import type {ApiTestHarness} from '@app/api/test/ApiTestHarness';
+import {createBuilder, createBuilderWithoutAuth} from '@app/api/test/TestRequestBuilder';
+import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
 
 interface UserPrivateResponse {
 	verified: boolean;
@@ -30,7 +30,12 @@ describe('Email verification flow', () => {
 		await harness?.shutdown();
 	});
 	it('allows resending verification email and verifying email', async () => {
-		const account = await createTestAccount(harness);
+		const account = await createTestAccount(harness, {skipEmailVerification: true});
+		await createBuilderWithoutAuth(harness)
+			.post(`/test/users/${account.userId}/security-flags`)
+			.body({email_verified: false})
+			.expect(200)
+			.execute();
 		await createBuilder(harness, account.token).post('/auth/verify/resend').body({}).expect(204).execute();
 		const emails = await listTestEmails(harness, {recipient: account.email});
 		const verificationEmail = findLastTestEmail(emails, 'email_verification');

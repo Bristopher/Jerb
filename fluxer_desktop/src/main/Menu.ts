@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {BUILD_CHANNEL} from '@electron/common/BuildChannel';
+import {JERB_INSTANCE_URL, JERB_REPO_URL} from '@electron/common/Constants';
 import {onLocaleChange, t} from '@electron/main/MainI18n';
 import {openExternalDeduped} from '@electron/main/OpenExternal';
 import {buildTroubleshootingMenuItems} from '@electron/main/Troubleshooting';
@@ -66,30 +67,40 @@ function buildTemplate(): Array<MenuItemConstructorOptions> {
 						},
 					},
 					{type: 'separator'},
-					{role: 'quit'},
+					{
+						role: 'quit',
+						label: t('desktop.appMenu.exit'),
+					},
 				],
 	});
 	template.push({
 		label: t('desktop.appMenu.edit'),
 		submenu: [
-			{role: 'undo'},
-			{role: 'redo'},
+			{role: 'undo', label: t('desktop.appMenu.undo')},
+			{role: 'redo', label: t('desktop.appMenu.redo')},
 			{type: 'separator'},
-			{role: 'cut'},
-			{role: 'copy'},
-			{role: 'paste'},
+			{role: 'cut', label: t('desktop.appMenu.cut')},
+			{role: 'copy', label: t('desktop.appMenu.copy')},
+			{role: 'paste', label: t('desktop.appMenu.paste')},
 			...(isMac
 				? [
-						{role: 'pasteAndMatchStyle' as const},
-						{role: 'delete' as const},
-						{role: 'selectAll' as const},
+						{role: 'pasteAndMatchStyle' as const, label: t('desktop.appMenu.pasteAndMatchStyle')},
+						{role: 'delete' as const, label: t('desktop.appMenu.delete')},
+						{role: 'selectAll' as const, label: t('desktop.appMenu.selectAll')},
 						{type: 'separator' as const},
 						{
 							label: t('desktop.appMenu.speech'),
-							submenu: [{role: 'startSpeaking' as const}, {role: 'stopSpeaking' as const}],
+							submenu: [
+								{role: 'startSpeaking' as const, label: t('desktop.appMenu.startSpeaking')},
+								{role: 'stopSpeaking' as const, label: t('desktop.appMenu.stopSpeaking')},
+							],
 						},
 					]
-				: [{role: 'delete' as const}, {type: 'separator' as const}, {role: 'selectAll' as const}]),
+				: [
+						{role: 'delete' as const, label: t('desktop.appMenu.delete')},
+						{type: 'separator' as const},
+						{role: 'selectAll' as const, label: t('desktop.appMenu.selectAll')},
+					]),
 		],
 	});
 	const zoomInHandler = () => {
@@ -101,8 +112,8 @@ function buildTemplate(): Array<MenuItemConstructorOptions> {
 	template.push({
 		label: t('desktop.appMenu.view'),
 		submenu: [
-			{role: 'reload'},
-			{role: 'forceReload'},
+			{role: 'reload', label: t('desktop.appMenu.reload')},
+			{role: 'forceReload', label: t('desktop.appMenu.forceReload')},
 			{
 				label: t('desktop.appMenu.toggleDeveloperTools'),
 				accelerator: isMac ? 'Alt+Command+I' : 'Ctrl+Shift+I',
@@ -146,12 +157,13 @@ function buildTemplate(): Array<MenuItemConstructorOptions> {
 				},
 			},
 			{type: 'separator'},
-			{role: 'togglefullscreen'},
+			{role: 'togglefullscreen', label: t('desktop.appMenu.toggleFullScreen')},
 			...(isMac
 				? []
 				: [
 						{
 							role: 'togglefullscreen' as const,
+							label: t('desktop.appMenu.toggleFullScreen'),
 							accelerator: 'Alt+Enter',
 							visible: false,
 						},
@@ -161,8 +173,8 @@ function buildTemplate(): Array<MenuItemConstructorOptions> {
 	template.push({
 		label: t('desktop.appMenu.window'),
 		submenu: [
-			{role: 'minimize'},
-			{role: 'zoom'},
+			{role: 'minimize', label: t('desktop.appMenu.minimize')},
+			{role: 'zoom', label: t('desktop.appMenu.zoomWindow')},
 			...(isMac
 				? [
 						{type: 'separator' as const},
@@ -191,21 +203,21 @@ function buildTemplate(): Array<MenuItemConstructorOptions> {
 			{
 				label: t('desktop.appMenu.website'),
 				click: async () => {
-					// Self-host patch: Modo instance + repo links.
-					await openExternalDeduped('https://modo.bigweld.duckdns.org');
+					// Self-host patch (Jerb): instance + repo links.
+					await openExternalDeduped(JERB_INSTANCE_URL);
 				},
 			},
 			{
 				label: t('desktop.appMenu.github'),
 				click: async () => {
-					await openExternalDeduped('https://github.com/Bristopher/Modo');
+					await openExternalDeduped(JERB_REPO_URL);
 				},
 			},
 			{type: 'separator'},
 			{
 				label: t('desktop.appMenu.reportIssue'),
 				click: async () => {
-					await openExternalDeduped('https://github.com/Bristopher/Modo/issues');
+					await openExternalDeduped(`${JERB_REPO_URL}/issues`);
 				},
 			},
 			{type: 'separator'},

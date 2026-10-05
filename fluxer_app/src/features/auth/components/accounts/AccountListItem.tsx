@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import RuntimeConfig, {describeApiEndpoint} from '@app/features/app/state/RuntimeConfig';
+import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import styles from '@app/features/auth/components/accounts/AccountListItem.module.css';
 import type {Account} from '@app/features/platform/state/AuthSession';
 import {MockAvatar} from '@app/features/ui/components/MockAvatar';
 import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import {getCurrentLocale} from '@app/features/user/utils/LocaleUtils';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {formatUserTag} from '@app/features/user/utils/UserTagUtils';
 import {formatLastActive} from '@fluxer/date_utils/src/DateFormatting';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
@@ -24,7 +25,6 @@ interface AccountListItemProps {
 	isCurrent?: boolean;
 	onClick?: () => void;
 	variant?: 'default' | 'compact';
-	showInstance?: boolean;
 	badge?: ReactNode;
 	meta?: ReactNode;
 }
@@ -32,7 +32,7 @@ interface AccountListItemProps {
 export const getAccountAvatarUrl = (account: Account): string | undefined => {
 	const avatar = account.userData?.avatar ?? null;
 	try {
-		const mediaEndpoint = account.instance?.mediaEndpoint ?? RuntimeConfig.getSnapshot().mediaEndpoint;
+		const mediaEndpoint = RuntimeConfig.mediaEndpoint;
 		if (mediaEndpoint) {
 			return AvatarUtils.getUserAvatarURLWithProxy({id: account.userId, avatar}, mediaEndpoint, false) ?? undefined;
 		}
@@ -44,13 +44,15 @@ export const getAccountAvatarUrl = (account: Account): string | undefined => {
 export const getAccountDisplayName = (account: Account, fallback: string): string => {
 	return account.userData ? NicknameUtils.getDisplayName(account.userData) : fallback;
 };
+export const getAccountTag = (account: Account): string | null => {
+	return account.userData ? formatUserTag(account.userData) : null;
+};
 export const AccountListItem = ({
 	account,
 	disabled = false,
 	isCurrent = false,
 	onClick,
 	variant = 'default',
-	showInstance = false,
 	badge,
 	meta,
 }: AccountListItemProps) => {
@@ -59,17 +61,21 @@ export const AccountListItem = ({
 	const avatarUrl = getAccountAvatarUrl(account);
 	const avatarSize = variant === 'compact' ? 32 : 40;
 	const emailUnavailableLabel = i18n._(EMAIL_UNAVAILABLE_DESCRIPTOR);
+	const accountSubtitle =
+		RuntimeConfig.usesUsernameSignIn && account.userData
+			? formatUserTag(account.userData)
+			: (account.userData?.email ?? emailUnavailableLabel);
 	const defaultMeta =
 		variant === 'compact' ? (
 			isCurrent ? (
-				(account.userData?.email ?? emailUnavailableLabel)
+				accountSubtitle
 			) : (
 				<Trans comment="Account switcher metadata showing when a saved account was last used.">
 					Last active {{lastActive: formatLastActive(account.lastActive, getCurrentLocale())}}
 				</Trans>
 			)
 		) : (
-			(account.userData?.email ?? emailUnavailableLabel)
+			accountSubtitle
 		);
 	return (
 		<button
@@ -93,11 +99,6 @@ export const AccountListItem = ({
 					<span className={styles.accountMeta} data-flx="auth.accounts.account-list-item.account-meta">
 						{meta ?? defaultMeta}
 					</span>
-					{showInstance && account.instance && (
-						<span className={styles.instanceLabel} data-flx="auth.accounts.account-list-item.instance-label">
-							{describeApiEndpoint(account.instance.apiEndpoint)}
-						</span>
-					)}
 				</div>
 			</div>
 			{badge}

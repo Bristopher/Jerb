@@ -5,6 +5,7 @@
 
 -export([
     normalize_data/1,
+    normalize_map/1,
     member_map/1,
     member_values/1,
     member_list/1,
@@ -34,10 +35,14 @@
 
 -export_type([guild_data/0]).
 
--spec normalize_data
-    (map()) -> guild_data();
-    (term()) -> term().
+-spec normalize_data(term()) -> term().
 normalize_data(Data) when is_map(Data) ->
+    normalize_map(Data);
+normalize_data(Data) ->
+    Data.
+
+-spec normalize_map(map()) -> guild_data().
+normalize_map(Data) ->
     Data0 =
         case guild_data_normalize:guild_data(Data) of
             Normalized when is_map(Normalized) -> Normalized;
@@ -51,6 +56,7 @@ normalize_data(Data) when is_map(Data) ->
     Data0#{
         <<"members">> => MemberMap,
         members_normalized => MemberMap,
+        member_list_revision => make_ref(),
         members_sorted_ids => lists:sort(maps:keys(MemberMap)),
         <<"roles">> => Roles,
         <<"channels">> => Channels,
@@ -62,9 +68,7 @@ normalize_data(Data) when is_map(Data) ->
             guild_data_index_roles:build_role_perms_cache(Roles),
         overwrite_perms_cache =>
             guild_data_index_channels:build_overwrite_perms_cache(Channels)
-    };
-normalize_data(Data) ->
-    Data.
+    }.
 
 -spec member_map(term()) -> map().
 member_map(Data) -> guild_data_index_members:member_map(Data).
@@ -106,7 +110,8 @@ role_list(Data) -> guild_data_index_roles:role_list(Data).
 role_index(Data) -> guild_data_index_roles:role_index(Data).
 
 -spec put_roles(term(), guild_data()) -> guild_data().
-put_roles(Roles, Data) -> guild_data_index_roles:put_roles(Roles, Data).
+put_roles(Roles, Data) ->
+    ensure_guild_data(guild_data_index_roles:put_roles(Roles, Data)).
 
 -spec channel_list(term()) -> [map()].
 channel_list(Data) -> guild_data_index_channels:channel_list(Data).
@@ -115,7 +120,8 @@ channel_list(Data) -> guild_data_index_channels:channel_list(Data).
 channel_index(Data) -> guild_data_index_channels:channel_index(Data).
 
 -spec put_channels(term(), guild_data()) -> guild_data().
-put_channels(Channels, Data) -> guild_data_index_channels:put_channels(Channels, Data).
+put_channels(Channels, Data) ->
+    ensure_guild_data(guild_data_index_channels:put_channels(Channels, Data)).
 
 -spec build_role_perms_cache([map()]) -> map().
 build_role_perms_cache(Roles) -> guild_data_index_roles:build_role_perms_cache(Roles).
@@ -152,6 +158,10 @@ extract_integer_list(Value) ->
 ensure_data_map(State) ->
     map_utils:ensure_map(map_utils:get_safe(State, data, #{})).
 
+-spec ensure_guild_data(term()) -> guild_data().
+ensure_guild_data(Data) when is_map(Data) ->
+    Data.
+
 -ifdef(TEST).
 -include_lib("eunit/include/eunit.hrl").
 
@@ -161,13 +171,13 @@ normalize_data_builds_indexes_test() ->
         <<"roles">> => [#{<<"id">> => <<"100">>}],
         <<"channels">> => [#{<<"id">> => <<"200">>}]
     },
-    Normalized = normalize_data(Data),
+    Normalized = normalize_map(Data),
     ?assert(is_map(maps:get(<<"members">>, Normalized))),
     ?assertMatch(#{100 := _}, role_index(Normalized)),
     ?assertMatch(#{200 := _}, channel_index(Normalized)).
 
 normalize_data_empty_lists_test() ->
-    Normalized = normalize_data(#{<<"members">> => [], <<"roles">> => [], <<"channels">> => []}),
+    Normalized = normalize_map(#{<<"members">> => [], <<"roles">> => [], <<"channels">> => []}),
     ?assertEqual(#{}, maps:get(<<"members">>, Normalized)),
     ?assertEqual([], maps:get(<<"roles">>, Normalized)),
     ?assertEqual([], maps:get(<<"channels">>, Normalized)).
@@ -177,7 +187,7 @@ normalize_data_non_map_input_test() ->
     ?assertEqual(42, normalize_data(42)).
 
 normalize_data_missing_keys_defaults_test() ->
-    Normalized = normalize_data(#{}),
+    Normalized = normalize_map(#{}),
     ?assertEqual(#{}, maps:get(<<"members">>, Normalized)),
     ?assertEqual([], maps:get(<<"roles">>, Normalized)),
     ?assertEqual([], maps:get(<<"channels">>, Normalized)).
@@ -205,5 +215,20 @@ extract_integer_list_mixed_types_test() ->
 ensure_list_test() ->
     ?assertEqual([1, 2], ensure_list([1, 2])),
     ?assertEqual([], ensure_list(not_a_list)).
+
+member_list_revision_rotates_on_every_member_writer_test() ->
+    Member = #{<<"user">> => #{<<"id">> => 1}},
+    Data0 = normalize_map(#{<<"members">> => [Member]}),
+    Data1 = normalize_map(Data0),
+    Data2 = put_member(Member#{<<"nick">> => <<"renamed">>}, Data1),
+    Data3 = put_member_map(member_map(Data2), Data2),
+    Data4 = put_member_list(member_list(Data3), Data3),
+    Data5 = remove_member(1, Data4),
+    Revisions = [
+        maps:get(member_list_revision, D)
+     || D <- [Data0, Data1, Data2, Data3, Data4, Data5]
+    ],
+    ?assert(lists:all(fun is_reference/1, Revisions)),
+    ?assertEqual(length(Revisions), length(lists:usort(Revisions))).
 
 -endif.

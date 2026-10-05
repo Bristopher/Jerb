@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {KeybindRecorder} from '@app/features/input/components/KeybindRecorder';
+import GlobalShortcuts from '@app/features/input/state/GlobalShortcuts';
 import Keybind, {
 	type CustomKeybindEntry,
 	type KeybindCommand,
 	type KeyCombo,
 } from '@app/features/input/state/InputKeybind';
+import {remFromPx} from '@app/features/theme/layout/RemFromPx';
+import {CheckboxItem} from '@app/features/ui/action_menu/ContextMenu';
 import {MoreOptionsVerticalIcon} from '@app/features/ui/action_menu/ContextMenuIcons';
 import {MenuGroup} from '@app/features/ui/action_menu/MenuGroup';
 import {MenuItem} from '@app/features/ui/action_menu/MenuItem';
@@ -13,6 +16,7 @@ import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuComma
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import styles from '@app/features/user/components/modals/tabs/KeybindsTab.module.css';
 import {ActionDropdown} from '@app/features/user/components/modals/tabs/keybinds_tab/ActionDropdown';
+import {SystemShortcutRowHint} from '@app/features/user/components/modals/tabs/keybinds_tab/SystemShortcutRowHint';
 import {useAssignableActionOptions} from '@app/features/user/components/modals/tabs/keybinds_tab/useAssignableActionOptions';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
@@ -67,19 +71,33 @@ export const CustomKeybindRow = observer(
 		};
 		const openRowMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
 			ContextMenuCommands.openFromEvent(event, ({onClose}) => (
-				<MenuGroup data-flx="user.keybinds-tab.open-row-menu.menu-group">
-					<MenuItem
-						icon={<TrashIcon size={16} data-flx="user.keybinds-tab.open-row-menu.trash-icon" />}
-						danger
-						onClick={() => {
-							onClose();
-							onRemove();
-						}}
-						data-flx="user.keybinds-tab.open-row-menu.menu-item.close--2"
-					>
-						{i18n._(DELETE_SHORTCUT_DESCRIPTOR)}
-					</MenuItem>
-				</MenuGroup>
+				<>
+					{entry.action && Keybind.isActionGlobalCapable(entry.action) && !GlobalShortcuts.isPortalBackend ? (
+						<MenuGroup data-flx="user.keybinds-tab.open-row-menu.global-menu-group">
+							<CheckboxItem
+								checked={entry.combo.global === true}
+								onCheckedChange={(value) => Keybind.updateCustomKeybindCombo(entry.id, {...entry.combo, global: value})}
+								closeOnChange
+								data-flx="user.keybinds-tab.open-row-menu.checkbox-item.global"
+							>
+								<Trans>Global shortcut</Trans>
+							</CheckboxItem>
+						</MenuGroup>
+					) : null}
+					<MenuGroup data-flx="user.keybinds-tab.open-row-menu.menu-group">
+						<MenuItem
+							icon={<TrashIcon size={remFromPx(16)} data-flx="user.keybinds-tab.open-row-menu.trash-icon" />}
+							danger
+							onClick={() => {
+								onClose();
+								onRemove();
+							}}
+							data-flx="user.keybinds-tab.open-row-menu.menu-item.close--2"
+						>
+							{i18n._(DELETE_SHORTCUT_DESCRIPTOR)}
+						</MenuItem>
+					</MenuGroup>
+				</>
 			));
 		};
 		return (
@@ -135,7 +153,12 @@ export const CustomKeybindRow = observer(
 					<div className={styles.customHint} data-flx="user.keybinds-tab.custom-keybind-row.custom-hint">
 						<Trans>Choose an action.</Trans>
 					</div>
-				) : null}
+				) : (
+					<SystemShortcutRowHint
+						action={entry.action}
+						data-flx="user.keybinds-tab.custom-keybind-row.system-shortcut-row-hint"
+					/>
+				)}
 				{conflictLabel ? (
 					<div
 						className={styles.conflictWarning}
@@ -143,7 +166,7 @@ export const CustomKeybindRow = observer(
 						data-flx="user.keybinds-tab.custom-keybind-row.conflict-warning"
 					>
 						<WarningIcon
-							size={14}
+							size={remFromPx(14)}
 							weight="fill"
 							className={styles.conflictIcon}
 							aria-hidden
