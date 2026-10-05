@@ -176,10 +176,21 @@
 	margin-bottom: 1.5rem;
 	height: 8rem;
 	width: 8rem;
+	/* Self-host patch: keep aspect ratio so a non-square instance logo (RuntimeConfig.logoUrl,
+	   rendered as <img> by FluxerLogo) isn't squished to fill the fixed square box. No effect on
+	   the bundled square SVG fallback. */
+	object-fit: contain;
 }
 
 .wordmark {
-	height: 2rem;
+	/* Self-host patch: match the official Fluxer login wordmark size. The bundled/Fluxer wordmark
+	   fills its height, but a padded custom wordmark.png renders small at 2rem. Also style the
+	   text-rendered wordmark (shown when no wordmark image is set and the product name differs from
+	   the default — it renders the product name as text) big and in the primary color so it reads
+	   like Fluxer's bold white wordmark. */
+	height: 2.5rem;
+	font-size: 1.875rem;
+	color: var(--text-primary);
 }
 
 .formSide {

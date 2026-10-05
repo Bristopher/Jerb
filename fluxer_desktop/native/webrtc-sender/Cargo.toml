@@ -133,3 +133,9 @@ libwebrtc = { path = "vendor/libwebrtc" }
 webrtc-sys = { path = "vendor/webrtc-sys" }
 tract-linalg-019 = { package = "tract-linalg", path = "vendor/tract-linalg-0.19.16" }
 tract-linalg-023 = { package = "tract-linalg", path = "vendor/tract-linalg-0.23.1" }
+# Self-host patch: vendored nokhwa MF bindings that round fractional camera fps
+# (144.001, 29.97, ...) instead of zeroing them. Without it the native camera
+# path can't open capture cards / fractional-rate webcams (Elgato 4K X reports
+# only 2560x1440@144.001) -> "Failed to fulfill requested format". See
+# Docs/client-patches.md P8.
+nokhwa-bindings-windows = { path = "vendor/nokhwa-bindings-windows" }

@@ -58,6 +58,14 @@ if ($SkipNative) {
     Write-Host "    (native Rust addons skipped: voice/webrtc, clipboard, toasts, global keybinds won't be bundled)" -ForegroundColor Yellow
 } else {
     Remove-Item Env:\FLUXER_SKIP_NATIVE -ErrorAction SilentlyContinue
+    # Build the Windows screen/window capture module. Without this the build produces the 'default'
+    # variant where desktop screen share is compiled out and fails at runtime with
+    # "Native screen capture unavailable (disabled-by-launch)". Setting the build variant makes
+    # scripts/build.mjs compile @fluxer/win-game-capture and electron-builder package + verify its
+    # native artifacts. (Pass -SkipNative for a fast smoke build without it.)
+    $env:FLUXER_DESKTOP_BUILD_VARIANT = 'windows-game-capture'
+    $env:FLUXER_WINDOWS_GAME_CAPTURE_MODULE_ENABLED = 'true'
+    Write-Host "    (screen capture enabled: building @fluxer/win-game-capture native module)" -ForegroundColor DarkGray
     # winget installs LLVM here but doesn't refresh the current shell's PATH; wire it up so the
     # native Rust addons (bindgen/clang) can find it.
     $llvmBin = 'C:\Program Files\LLVM\bin'
