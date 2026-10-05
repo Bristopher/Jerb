@@ -15,7 +15,7 @@
 #   .\scripts\Jerb-Build-Desktop.ps1 -SkipNative           # fast build, skips Rust native addons (no voice/screenshare)
 #   .\scripts\Jerb-Build-Desktop.ps1 -Arch arm64 -Version 0.3.0
 #
-# Output: fluxer_desktop\dist-electron\velopack-windows-<arch>\Jerb-<version>-win-<arch>.exe  (the Setup.exe)
+# Output: fluxer_desktop\dist-electron\velopack-windows-<arch>\jerb-<version>-win-<arch>.exe  (the Setup.exe)
 
 [CmdletBinding()]
 param(
@@ -24,7 +24,7 @@ param(
     [ValidateSet('stable', 'canary')]
     [string]$Channel = 'stable',
     [string]$Version = '0.3.0',
-    [string]$ProductName = 'Jerb',
+    [string]$ProductName = 'jerb',
     [string]$AppId = 'app.jerb',
     [string]$PackId = 'jerb_desktop',
     [switch]$SkipNative
@@ -135,7 +135,7 @@ Write-Host "==> vpk pack (Velopack installer)" -ForegroundColor Cyan
     --packDir $packDir `
     --mainExe $mainExe `
     --packTitle $ProductName `
-    --packAuthors "Jerb" `
+    --packAuthors "jerb" `
     --shortcuts "Desktop,StartMenu" `
     --runtime $runtime `
     --icon $icon `
@@ -153,7 +153,7 @@ if ($setup) {
 Write-Host ""
 Write-Host "==> DONE. Installer + update payload in: $desktopDir\$outputDir" -ForegroundColor Green
 Get-ChildItem -Path $outputDir | Select-Object Name, @{N='SizeMB';E={[math]::Round($_.Length/1MB,1)}} | Format-Table -AutoSize
-Write-Host "Upload these to your GitHub release (the in-app 'Download Jerb' button points at"
+Write-Host "Upload these to your GitHub release (the in-app 'Download jerb' button points at"
 Write-Host "github.com/Bristopher/Jerb/releases/latest):" -ForegroundColor DarkGray
 Write-Host "  - $desiredName            (the installer users download)"
 Write-Host "  - *-full.nupkg, RELEASES, releases.win.json   (needed for in-app auto-update)"

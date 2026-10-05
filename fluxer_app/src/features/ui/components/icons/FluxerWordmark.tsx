@@ -9,6 +9,8 @@ import {useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
 
+const JERB_RENDER_PRODUCT_NAME_AS_TEXT = false;
+
 const APPLICATION_WORDMARK_DESCRIPTOR = msg({
 	message: '{productName} wordmark',
 	comment: 'Accessible label for the application wordmark.',
@@ -32,7 +34,10 @@ export const FluxerWordmark = observer(({variant = 'default', ...props}: FluxerW
 			/>
 		);
 	}
-	if (productName !== DEFAULT_APP_PUBLIC_CONFIG.branding.product_name) {
+	// Self-host patch (Jerb): our bundled wordmark SVG is already the jerb logo (outlined handwritten
+	// font), so use it instead of rendering the product name as plain bold text. Set
+	// JERB_RENDER_PRODUCT_NAME_AS_TEXT to restore upstream's text fallback.
+	if (JERB_RENDER_PRODUCT_NAME_AS_TEXT && productName !== DEFAULT_APP_PUBLIC_CONFIG.branding.product_name) {
 		const style: React.CSSProperties = {
 			...(props.style as React.CSSProperties | undefined),
 			alignItems: 'center',

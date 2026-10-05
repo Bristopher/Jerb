@@ -80,7 +80,7 @@ export function buildManualVersionDownloadUrl(version: string, format: ManualDes
 
 function getArtifactProductName(): string {
 	// Self-host patch (Jerb): matches artifactName in electron-builder.config.cjs.
-	return BUILD_CHANNEL === 'canary' ? 'Jerb-Canary' : 'Jerb';
+	return BUILD_CHANNEL === 'canary' ? 'jerb-canary' : 'jerb';
 }
 
 function getManualUpdateSuggestedName(format: LinuxManualDesktopFormat, version: string): string {
