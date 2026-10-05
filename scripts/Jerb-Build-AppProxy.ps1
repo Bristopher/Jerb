@@ -29,12 +29,19 @@ $image = "$Registry/fluxer-app-proxy-self-hosted:$Tag"
 $sha = (git rev-parse --short HEAD).Trim()
 $version = "jerb-$sha"
 
+# Build from a clean export of the committed tree, not the working copy: on Windows (core.autocrlf)
+# the checkout has CRLF shell scripts, and inside the Linux build `#!/usr/bin/env bash\r` fails with
+# "env: 'bash\r': No such file or directory". core.eol=lf makes git archive emit the LF blobs as-is.
+# Uncommitted changes are NOT included, so commit first.
+if (git status --porcelain --untracked-files=no) { Write-Warning "Uncommitted changes are not part of the image (building HEAD $sha)." }
+$context = Join-Path $repoRoot 'target\jerb-app-proxy-context.tar'
+New-Item -ItemType Directory -Force (Split-Path $context) | Out-Null
+git -c core.autocrlf=false -c core.eol=lf archive --format=tar -o $context HEAD
+if ($LASTEXITCODE -ne 0) { throw "git archive failed with exit code $LASTEXITCODE" }
+
 Write-Host "==> docker build $image (BUILD_VERSION=$version)" -ForegroundColor Cyan
-docker build `
-    -f fluxer_app_proxy/Dockerfile `
-    --build-arg "BUILD_VERSION=$version" `
-    --build-arg "SOURCE_SHA=$sha" `
-    -t $image .
+# cmd's `<` streams the tar as raw bytes (the context; -f is a path inside it).
+cmd /c "docker build -f fluxer_app_proxy/Dockerfile --build-arg BUILD_VERSION=$version --build-arg SOURCE_SHA=$sha -t $image - < `"$context`""
 if ($LASTEXITCODE -ne 0) { throw "docker build failed with exit code $LASTEXITCODE" }
 
 if (-not $NoPush) {
