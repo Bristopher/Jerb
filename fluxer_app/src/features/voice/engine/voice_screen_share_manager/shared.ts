@@ -22,6 +22,7 @@ import {
 	watchActiveFluxerVoiceLoweredFrameRate,
 } from '@app/features/voice/engine/fluxer_voice/FluxerVoiceRoomRegistry';
 import {supportsScalabilityMode} from '@app/features/voice/engine/livekit/LiveKitCapabilities';
+import {isVoiceMeshRoom} from '@app/features/voice/engine/mesh/VoiceMeshRoom';
 import ScreenShareCodecNegotiation from '@app/features/voice/engine/ScreenShareCodecNegotiation';
 import ActiveScreenShareSource from '@app/features/voice/state/ActiveScreenShareSource';
 import SoftwareEncoderWarning from '@app/features/voice/state/SoftwareEncoderWarning';
@@ -377,7 +378,15 @@ function resolveScreenShareEncoding(target: ScreenShareTarget, publishOptions?: 
 	return {maxBitrate: target.maxBitrate, maxFramerate: target.frameRate, priority: 'high'};
 }
 
-function getScreenShareLayeringForCodec(codec: VideoCodec | undefined, target?: ScreenShareTarget): ScreenShareLayering {
+function isActiveRoomMesh(): boolean {
+	const room = globalThis.window?._mediaEngine?.room;
+	return room != null && isVoiceMeshRoom(room);
+}
+
+function getScreenShareLayeringForCodec(
+	codec: VideoCodec | undefined,
+	target?: ScreenShareTarget,
+): ScreenShareLayering {
 	const fluxerVoice = isActiveRoomFluxerVoice();
 	const layering = resolveScreenShareLayering({
 		codec,
@@ -386,8 +395,9 @@ function getScreenShareLayeringForCodec(codec: VideoCodec | undefined, target?: 
 			codec !== undefined &&
 			VoiceSettings.getScreenShareEncoderMode() !== 'software' &&
 			getCodecCapabilityReport()[codec].hardwareAccelerated === 'hardware',
-		// Self-host patch (jerb P17): the low layer is for LiveKit rooms only, a Fluxer voice server sends one native stream.
-		simulcastEnabled: !fluxerVoice && VoiceSettings.getScreenShareSimulcast(),
+		// Self-host patch (jerb P17): the low layer is for LiveKit servers only. A Fluxer voice server sends one native
+		// stream, and a direct call between two people has no server that could pick a layer.
+		simulcastEnabled: !fluxerVoice && !isActiveRoomMesh() && VoiceSettings.getScreenShareSimulcast(),
 		...(target ? {target} : {}),
 	});
 	// Self-host patch (jerb P17): the low simulcast layer needs no scalability mode, only the SVC path does.
@@ -641,6 +651,7 @@ interface OutboundVideoStatsEntry {
 	mediaType?: string;
 	codecId?: string;
 	mediaSourceId?: string;
+	rid?: string;
 	active?: boolean;
 	framesEncoded?: number;
 	framesSent?: number;
@@ -752,6 +763,7 @@ function findStalledVideoEncoder(stats: RTCStatsReport, codec?: VideoCodec): Sta
 			reports.push(report);
 		}
 	}
+	let stalled: StalledVideoEncoderInfo | null = null;
 	for (const report of reports) {
 		if (getStatsKind(report, reportsById) !== 'video') continue;
 		if (report.active === false) continue;
@@ -760,13 +772,16 @@ function findStalledVideoEncoder(stats: RTCStatsReport, codec?: VideoCodec): Sta
 		const resolvedCodec = codec ?? getVideoCodecFromMimeType(mimeType);
 		if (!resolvedCodec) continue;
 		const framesEncoded = finiteNumber(report.framesEncoded);
+		// Self-host patch (jerb P17): on a slow connection WebRTC holds the big layer back while the small one is sent. That
+		// is a working encoder, so one layer with frames is enough.
+		if (framesEncoded !== null && framesEncoded > 0 && report.rid !== undefined) return null;
 		if (framesEncoded === null || framesEncoded > 0) continue;
 		const source = report.mediaSourceId ? reportsById.get(report.mediaSourceId) : undefined;
 		const sourceFrames = finiteNumber(source?.frames);
 		const sourceFramesPerSecond = finiteNumber(source?.framesPerSecond);
 		const sourceIsProducing = (sourceFrames ?? 0) >= 2 || (sourceFramesPerSecond ?? 0) > 0;
 		if (!sourceIsProducing) continue;
-		return {
+		stalled ??= {
 			codec: resolvedCodec,
 			framesEncoded,
 			framesSent: finiteNumber(report.framesSent),
@@ -774,7 +789,7 @@ function findStalledVideoEncoder(stats: RTCStatsReport, codec?: VideoCodec): Sta
 			sourceFramesPerSecond,
 		};
 	}
-	return null;
+	return stalled;
 }
 
 function findMissingExpectedVideoEncoder(
