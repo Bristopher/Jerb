@@ -4,7 +4,7 @@
 		{
 			"id": "Rebrand",
 			"why": "Name, icons, own profile folder, our server first",
-			"commits": ["Rebrand the desktop app to jerb"],
+			"commits": ["Rebrand the desktop app to jerb", "Use the jerb icons and logo text"],
 			"liveTest": "Install it and look at the title bar, tray and sign-in page"
 		},
 		{
