@@ -11,7 +11,7 @@ import {
 } from '@electron/common/Constants';
 import {getDesktopWindowBehaviorSettings, getLaunchProductName, getPrebootTheme} from '@electron/common/DesktopConfig';
 import {createChildLogger} from '@electron/common/Logger';
-import type {DesktopWindowBehaviorSettings} from '@electron/common/Types';
+import type {DesktopWindowBehaviorSettings, DesktopWindowMaterial} from '@electron/common/Types';
 import {getApiAttachmentAuthorization} from '@electron/main/ApiAttachmentAuthorization';
 import {createAppLoadRetry} from '@electron/main/AppLoadRetry';
 import {readBootFrameInputs, replayBootFrameInputs} from '@electron/main/BootFrameInputReplay';
@@ -56,6 +56,7 @@ import {
 	tabsBindingFor,
 } from '@electron/main/TabsViewLookup';
 import {resetViewerDisplayAwake, trackViewerDisplayWindow} from '@electron/main/ViewerDisplayAwake';
+import {resolveWindowMaterial} from '@electron/main/WindowMaterial';
 import {getMainWindowRendererGoneAction} from '@electron/main/WindowRendererLifecycle';
 import {forwardWindowShownChanges} from '@electron/main/WindowShown';
 import {refreshWindowsBadgeOverlay} from '@electron/main/WindowsBadge';
@@ -174,6 +175,8 @@ let windowStateFile: string;
 let isQuitting = false;
 let initialUseNativeTitleBar: boolean | null = null;
 let initialAllowTransparency: boolean | null = null;
+// Self-host patch (jerb P19)
+let initialWindowMaterial: DesktopWindowMaterial = 'none';
 let lastRestorableMainWindowMaximized = false;
 let mainWindowRendererGone = false;
 let closingMainWindowForUpdate = false;
@@ -415,7 +418,11 @@ export function getActiveUseNativeTitleBar(): boolean {
 }
 
 export function getActiveAllowTransparency(): boolean {
-	return initialAllowTransparency ?? false;
+	return (initialAllowTransparency ?? false) || initialWindowMaterial !== 'none';
+}
+
+export function getActiveWindowMaterial(): DesktopWindowMaterial {
+	return initialWindowMaterial;
 }
 
 export function isAliveWindow(window: BrowserWindow | null): window is BrowserWindow {
@@ -764,7 +771,10 @@ export function desktopUseNativeTitleBarPendingRestart(): boolean {
 
 export function desktopTransparencyPendingRestart(): boolean {
 	if (initialAllowTransparency === null) return false;
-	return getDesktopWindowBehaviorSettings().allowTransparency !== initialAllowTransparency;
+	const settings = getDesktopWindowBehaviorSettings();
+	return (
+		settings.allowTransparency !== initialAllowTransparency || resolveWindowMaterial(settings) !== initialWindowMaterial
+	);
 }
 
 function getLinuxWindowIconPath(): string | null {
@@ -894,6 +904,8 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
 	const acceptFirstMouseOnFocus = isMac;
 	initialUseNativeTitleBar = useNativeTitleBar;
 	initialAllowTransparency = allowTransparency;
+	initialWindowMaterial = resolveWindowMaterial(desktopWindowBehavior);
+	const seeThroughPages = getActiveAllowTransparency();
 	const windowOptions: Electron.BrowserWindowConstructorOptions = {
 		width: windowWidth,
 		height: windowHeight,
@@ -901,16 +913,17 @@ export function createWindow(options: CreateWindowOptions = {}): BrowserWindow {
 		minHeight: MIN_WINDOW_HEIGHT,
 		show: false,
 		...getLaunchTitleWindowOptions(),
-		backgroundColor: getWindowBackgroundColor(allowTransparency),
+		backgroundColor: getWindowBackgroundColor(seeThroughPages),
 		transparent: allowTransparency,
+		...(initialWindowMaterial === 'none' ? {} : {backgroundMaterial: initialWindowMaterial}),
 		...getWindowShadowOptions(allowTransparency),
 		...getTitleBarWindowOptions(useNativeTitleBar),
 		...(isMac ? {trafficLightPosition: CUSTOM_TITLEBAR_TRAFFIC_LIGHT_POSITION} : {}),
 		acceptFirstMouse: acceptFirstMouseOnFocus,
 		webPreferences:
 			tabsFrameAttach === null
-				? getSharedWebPreferences(allowTransparency, useNativeTitleBar, true)
-				: getTabsFrameWebPreferences(allowTransparency),
+				? getSharedWebPreferences(seeThroughPages, useNativeTitleBar, true)
+				: getTabsFrameWebPreferences(seeThroughPages),
 	};
 	if (isLinux) {
 		const iconPath = getLinuxWindowIconPath();

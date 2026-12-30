@@ -421,6 +421,29 @@ html.allow-transparency body {
 	background-color: transparent;
 }
 
+/* Self-host patch (jerb P19): with the Windows 11 blur on, the big surfaces let some of it through. The page keeps the solid colors in
+ * its own variables, so menus, dialogs and popouts outside the app container stay solid and easy to read. */
+html.jerb-window-material {
+	--jerb-surface-opacity: 72%;
+	--jerb-solid-background-primary: var(--background-primary);
+	--jerb-solid-background-secondary: var(--background-secondary);
+	--jerb-solid-background-secondary-alt: var(--background-secondary-alt);
+	--jerb-solid-background-tertiary: var(--background-tertiary);
+	--jerb-solid-background-header-primary: var(--background-header-primary);
+	--jerb-solid-background-header-secondary: var(--background-header-secondary);
+	--jerb-solid-guild-list-foreground: var(--guild-list-foreground);
+}
+
+html.jerb-window-material [data-flx$='.app-container'] {
+	--background-primary: color-mix(in srgb, var(--jerb-solid-background-primary) var(--jerb-surface-opacity), transparent);
+	--background-secondary: color-mix(in srgb, var(--jerb-solid-background-secondary) var(--jerb-surface-opacity), transparent);
+	--background-secondary-alt: color-mix(in srgb, var(--jerb-solid-background-secondary-alt) var(--jerb-surface-opacity), transparent);
+	--background-tertiary: color-mix(in srgb, var(--jerb-solid-background-tertiary) var(--jerb-surface-opacity), transparent);
+	--background-header-primary: color-mix(in srgb, var(--jerb-solid-background-header-primary) var(--jerb-surface-opacity), transparent);
+	--background-header-secondary: color-mix(in srgb, var(--jerb-solid-background-header-secondary) var(--jerb-surface-opacity), transparent);
+	--guild-list-foreground: color-mix(in srgb, var(--jerb-solid-guild-list-foreground) var(--jerb-surface-opacity), transparent);
+}
+
 .fluxer-native-titlebar {
 	position: fixed;
 	top: 0;

@@ -100,6 +100,9 @@ export interface DesktopInfo {
 
 export type MonochromeTrayIconTone = 'auto' | 'white' | 'black';
 
+// Self-host patch (jerb P19): the Windows 11 blur behind the window.
+export type DesktopWindowMaterial = 'none' | 'mica' | 'acrylic';
+
 export interface DesktopWindowBehaviorSettings {
 	showTrayIcon: boolean;
 	coloredTrayIcon: boolean;
@@ -114,6 +117,9 @@ export interface DesktopWindowBehaviorSettings {
 	rememberWindowState: boolean;
 	allowTransparency: boolean;
 	activeAllowTransparency: boolean;
+	// Self-host patch (jerb P19)
+	windowMaterial: DesktopWindowMaterial;
+	activeWindowMaterial: DesktopWindowMaterial;
 	smoothScrolling: boolean;
 	activeSmoothScrolling: boolean;
 	middleClickAutoscroll: boolean;

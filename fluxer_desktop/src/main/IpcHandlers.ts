@@ -5,6 +5,7 @@ import {
 	type DesktopTroubleshootingSettings,
 	type DesktopWindowBehaviorSettings,
 	getDesktopWindowBehaviorSettings,
+	isDesktopWindowMaterial,
 	isMonochromeTrayIconTone,
 	rememberInstanceProductName,
 	setDesktopWindowBehaviorSettings,
@@ -118,6 +119,7 @@ import {
 	focusVoicePopoutWindow,
 	getActiveAllowTransparency,
 	getActiveUseNativeTitleBar,
+	getActiveWindowMaterial,
 	getMainWindow,
 	isAppDocumentWindowContents,
 	isFocusedPopoutOwnedBy,
@@ -213,6 +215,10 @@ function normalizeDesktopWindowBehaviorUpdate(value: unknown): Partial<DesktopWi
 	}
 	if (typeof value.allowTransparency === 'boolean') {
 		update.allowTransparency = value.allowTransparency;
+	}
+	// Self-host patch (jerb P19)
+	if (isDesktopWindowMaterial(value.windowMaterial)) {
+		update.windowMaterial = value.windowMaterial;
 	}
 	if (typeof value.smoothScrolling === 'boolean') {
 		update.smoothScrolling = value.smoothScrolling;
@@ -316,6 +322,7 @@ export function registerIpcHandlers(): void {
 			...getDesktopWindowBehaviorSettings(),
 			activeUseNativeTitleBar: getActiveUseNativeTitleBar(),
 			activeAllowTransparency: getActiveAllowTransparency(),
+			activeWindowMaterial: getActiveWindowMaterial(),
 			activeSmoothScrolling: getActiveSmoothScrolling(),
 			activeMiddleClickAutoscroll: getActiveMiddleClickAutoscroll(),
 		};
@@ -469,6 +476,7 @@ export function registerIpcHandlers(): void {
 			...nextSettings,
 			activeUseNativeTitleBar: getActiveUseNativeTitleBar(),
 			activeAllowTransparency: getActiveAllowTransparency(),
+			activeWindowMaterial: getActiveWindowMaterial(),
 			activeSmoothScrolling: getActiveSmoothScrolling(),
 			activeMiddleClickAutoscroll: getActiveMiddleClickAutoscroll(),
 		};

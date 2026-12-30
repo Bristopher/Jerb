@@ -7,6 +7,7 @@ import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import styles from '@app/features/theme_settings/ThemesTab.module.css';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
+import {Combobox, type ComboboxOption} from '@app/features/ui/components/form/FormCombobox';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import {
 	getCachedDesktopWindowBehaviorSettings,
@@ -15,7 +16,7 @@ import {
 	setDesktopWindowBehaviorSettings,
 } from '@app/features/ui/utils/DesktopWindowBehaviorUtils';
 import {DESKTOP_WINDOW_SECTION_DESCRIPTOR} from '@app/features/user/components/settings_utils/section_registry/ThemesSections';
-import type {DesktopWindowBehaviorSettings} from '@app/types/electron.d';
+import type {DesktopWindowBehaviorSettings, DesktopWindowMaterial} from '@app/types/electron.d';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -30,6 +31,20 @@ const ALLOW_TRANSPARENT_DESKTOP_WINDOW_DESCRIPTION_DESCRIPTOR = msg({
 	message: 'Lets custom CSS reveal transparent window regions after restarting the desktop app.',
 	comment: 'Description of the "Allow transparent desktop window" switch in Settings > Themes.',
 });
+// Self-host patch (jerb P19)
+const WINDOW_MATERIAL_DESCRIPTOR = msg({
+	message: 'Glass effect',
+	comment: 'Select label in Settings > Themes on the Windows desktop app: blur behind the window.',
+});
+const WINDOW_MATERIAL_DESCRIPTION_DESCRIPTOR = msg({
+	message: 'Lets the blurred desktop shine through the app after a restart. Needs Windows 11.',
+	comment: 'Description of the "Glass effect" select in Settings > Themes.',
+});
+const WINDOW_MATERIAL_OPTIONS: Array<ComboboxOption<DesktopWindowMaterial>> = [
+	{value: 'none', label: 'Off'},
+	{value: 'mica', label: 'Mica (soft, takes the wallpaper color)'},
+	{value: 'acrylic', label: 'Acrylic (blurs what is behind the window)'},
+];
 const RESTART_DESCRIPTOR = msg({
 	message: 'Restart {productName}?',
 	comment: 'Confirmation title after changing desktop transparency in Settings > Themes.',
@@ -60,9 +75,9 @@ export const DesktopWindowSection: React.FC = observer(() => {
 	if (!settings) {
 		return null;
 	}
-	const handleChange = (value: boolean) => {
+	const applyChange = (change: Partial<DesktopWindowBehaviorSettings>) => {
 		setBusy(true);
-		void setDesktopWindowBehaviorSettings({allowTransparency: value})
+		void setDesktopWindowBehaviorSettings(change)
 			.then((nextSettings) => {
 				if (nextSettings) {
 					setSettings(nextSettings);
@@ -93,9 +108,21 @@ export const DesktopWindowSection: React.FC = observer(() => {
 				description={i18n._(ALLOW_TRANSPARENT_DESKTOP_WINDOW_DESCRIPTION_DESCRIPTOR)}
 				value={settings.allowTransparency}
 				disabled={busy}
-				onChange={handleChange}
+				onChange={(value) => applyChange({allowTransparency: value})}
 				data-flx="theme-settings.desktop-window-section.switch.change"
 			/>
+			{isWindows ? (
+				<Combobox
+					label={i18n._(WINDOW_MATERIAL_DESCRIPTOR)}
+					description={i18n._(WINDOW_MATERIAL_DESCRIPTION_DESCRIPTOR)}
+					value={settings.windowMaterial ?? 'none'}
+					options={WINDOW_MATERIAL_OPTIONS}
+					disabled={busy || settings.allowTransparency}
+					isSearchable={false}
+					onChange={(value) => applyChange({windowMaterial: value})}
+					data-flx="theme-settings.desktop-window-section.combobox.window-material"
+				/>
+			) : null}
 			{isLinux && settings.allowTransparency ? (
 				<ul className={styles.notice} data-flx="theme-settings.desktop-window-section.notice">
 					<li data-flx="theme-settings.desktop-window-section.li">
