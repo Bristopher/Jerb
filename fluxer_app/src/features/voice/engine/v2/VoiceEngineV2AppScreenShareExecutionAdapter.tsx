@@ -1231,7 +1231,8 @@ class VoiceEngineV2AppScreenShareExecutionAdapter extends Store {
 		if (resolution.width > 0) nextConstraints.width = {ideal: resolution.width};
 		if (resolution.height > 0) nextConstraints.height = {ideal: resolution.height};
 		if (resolution.frameRate !== undefined) {
-			nextConstraints.frameRate = {ideal: resolution.frameRate, max: resolution.frameRate};
+			// Self-host patch (jerb P14): no `max`, as in getDisplayMediaOptions: a capture max drops frames on high refresh screens.
+			nextConstraints.frameRate = {ideal: resolution.frameRate};
 		}
 		if (JSON.stringify(currentConstraints) === JSON.stringify(nextConstraints)) return 'unchanged';
 		if (screenShareSourceHasClonedTracks(screenShareTrack)) {

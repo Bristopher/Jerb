@@ -47,7 +47,10 @@ function getDisplayMediaOptions(options?: ScreenShareCaptureOptions): DisplayMed
 			...videoConstraints,
 			width: {ideal: resolution.width},
 			height: {ideal: resolution.height},
-			frameRate: {ideal: resolution.frameRate, max: resolution.frameRate},
+			// Self-host patch (jerb P14): no `max`. Chromium enforces a capture max by dropping any frame closer than 1/max to
+			// the last one, so a 100 Hz screen yields every second frame (50 fps) and 144 Hz yields 48.
+			// The encoder's maxFramerate (screenShareEncoding) still caps the sent rate, averaged.
+			frameRate: {ideal: resolution.frameRate},
 		};
 	}
 	const base = (typeof videoConstraints === 'boolean' ? {} : videoConstraints) as DisplayMediaVideoConstraints;
