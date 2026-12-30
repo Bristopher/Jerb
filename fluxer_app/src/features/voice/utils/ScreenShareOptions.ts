@@ -463,21 +463,69 @@ export interface ScreenShareLayeringInput {
 	codec: VideoCodec | undefined;
 	svcSetting: ScreenShareScalabilityModePreference | undefined;
 	hardwareEncoder: boolean;
+	/** Self-host patch (jerb P17): the committed target, and the user setting for the low simulcast layer (default on). */
+	target?: Pick<ScreenShareTarget, 'width' | 'height' | 'frameRate' | 'maxBitrate' | 'bitrate'>;
+	simulcastEnabled?: boolean;
+}
+
+export interface ScreenShareSimulcastLayer {
+	width: number;
+	height: number;
+	maxBitrate: number;
+	maxFramerate: number;
 }
 
 export interface ScreenShareLayering {
 	simulcast: boolean;
 	scalabilityMode: TrackPublishOptions['scalabilityMode'];
+	lowLayer: ScreenShareSimulcastLayer | null;
+}
+
+// Self-host patch (jerb P17): the small layer a weak viewer (phone, adaptive stream, thin link) is forwarded by the SFU.
+const SCREEN_SHARE_LOW_LAYER_SHORT_SIDE = 720;
+const SCREEN_SHARE_LOW_LAYER_MIN_BITRATE_BPS = 1_500_000;
+const SCREEN_SHARE_LOW_LAYER_MAX_BITRATE_BPS = 2_500_000;
+const SCREEN_SHARE_LOW_LAYER_MAX_SHARE_OF_TOTAL = 0.35;
+
+export function resolveScreenShareLowLayer(
+	target: NonNullable<ScreenShareLayeringInput['target']>,
+): ScreenShareSimulcastLayer | null {
+	const shortSide = Math.min(target.width, target.height);
+	if (!(shortSide > SCREEN_SHARE_LOW_LAYER_SHORT_SIDE)) return null;
+	const scale = SCREEN_SHARE_LOW_LAYER_SHORT_SIDE / shortSide;
+	const width = Math.max(2, Math.round((target.width * scale) / 2) * 2);
+	const height = Math.max(2, Math.round((target.height * scale) / 2) * 2);
+	const computed = computeScreenShareBitrateBps(
+		width * height,
+		resolveBitrateRungForPixels(width * height),
+		target.frameRate,
+		target.bitrate,
+	);
+	const clamped = Math.min(
+		SCREEN_SHARE_LOW_LAYER_MAX_BITRATE_BPS,
+		Math.max(SCREEN_SHARE_LOW_LAYER_MIN_BITRATE_BPS, computed),
+	);
+	return {
+		width,
+		height,
+		maxBitrate: Math.min(clamped, Math.floor(target.maxBitrate * SCREEN_SHARE_LOW_LAYER_MAX_SHARE_OF_TOTAL)),
+		maxFramerate: target.frameRate,
+	};
 }
 
 export function resolveScreenShareLayering(input: ScreenShareLayeringInput): ScreenShareLayering {
 	if (input.codec !== 'av1' && input.codec !== 'vp9') {
-		return {simulcast: false, scalabilityMode: undefined};
+		const lowLayer =
+			(input.codec === 'h264' || input.codec === 'vp8') && input.simulcastEnabled !== false && input.target
+				? resolveScreenShareLowLayer(input.target)
+				: null;
+		return {simulcast: lowLayer !== null, scalabilityMode: undefined, lowLayer};
 	}
 	const singleLayer = input.svcSetting === 'single_layer' || (input.svcSetting === undefined && input.hardwareEncoder);
 	return {
 		simulcast: false,
 		scalabilityMode: singleLayer ? 'L1T1' : 'L1T3',
+		lowLayer: null,
 	};
 }
 
@@ -543,6 +591,18 @@ function distributeScreenShareBitrate(
 	maxBitrate: number,
 ): Array<number> {
 	if (encodings.length === 1) return [maxBitrate];
+	if (
+		encodings.length === 2 &&
+		encodings.every((encoding) => typeof encoding.maxBitrate === 'number' && encoding.maxBitrate > 0)
+	) {
+		// Self-host patch (jerb P17): a two layer simulcast keeps the small layer's own bitrate, the rest goes to the top layer.
+		const lowIndex = (encodings[0].scaleResolutionDownBy ?? 1) >= (encodings[1].scaleResolutionDownBy ?? 1) ? 0 : 1;
+		const low = Math.min(
+			encodings[lowIndex].maxBitrate ?? 0,
+			Math.floor(maxBitrate * SCREEN_SHARE_LOW_LAYER_MAX_SHARE_OF_TOTAL),
+		);
+		return lowIndex === 0 ? [low, maxBitrate - low] : [maxBitrate - low, low];
+	}
 	const weights = encodings.map((encoding) =>
 		typeof encoding.maxBitrate === 'number' && encoding.maxBitrate > 0 ? encoding.maxBitrate : 0,
 	);

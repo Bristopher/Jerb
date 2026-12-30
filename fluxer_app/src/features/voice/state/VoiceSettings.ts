@@ -98,6 +98,7 @@ export type VoiceSettingsUpdate = Partial<{
 	videoFrameRate: number;
 	streamingMode: StreamingMode;
 	hideStreamPreview: boolean;
+	screenShareSimulcast: boolean;
 	muteStreamAudio: boolean;
 	shareAppAudio: boolean;
 	shareDesktopAudio: boolean;
@@ -547,6 +548,8 @@ class VoiceSettings {
 	streamingModeDefaultMigratedV1 = false;
 	screenShareFrameRateFloorMigratedV1 = false;
 	hideStreamPreview = false;
+	// Self-host patch (jerb P17): publish a lower simulcast layer for H.264/VP8 screen shares.
+	screenShareSimulcast = true;
 	muteStreamAudio = false;
 	shareAppAudio = true;
 	shareDesktopAudio = true;
@@ -631,6 +634,7 @@ class VoiceSettings {
 				getVideoFrameRate: false,
 				getStreamingMode: false,
 				getHideStreamPreview: false,
+				getScreenShareSimulcast: false,
 				getMuteStreamAudio: false,
 				getShareAppAudio: false,
 				getShareDesktopAudio: false,
@@ -751,6 +755,7 @@ class VoiceSettings {
 				'streamingModeDefaultMigratedV1',
 				'screenShareFrameRateFloorMigratedV1',
 				'hideStreamPreview',
+				'screenShareSimulcast',
 				'muteStreamAudio',
 				'shareAppAudio',
 				'shareDesktopAudio',
@@ -1012,6 +1017,10 @@ class VoiceSettings {
 		return this.hideStreamPreview;
 	}
 
+	getScreenShareSimulcast(): boolean {
+		return this.screenShareSimulcast;
+	}
+
 	getMuteStreamAudio(): boolean {
 		return this.muteStreamAudio;
 	}
@@ -1230,6 +1239,7 @@ class VoiceSettings {
 		if (validated.videoFrameRate !== undefined) this.videoFrameRate = validated.videoFrameRate;
 		if (validated.streamingMode !== undefined) this.streamingMode = validated.streamingMode;
 		if (validated.hideStreamPreview !== undefined) this.hideStreamPreview = validated.hideStreamPreview;
+		if (validated.screenShareSimulcast !== undefined) this.screenShareSimulcast = validated.screenShareSimulcast;
 		if (validated.muteStreamAudio !== undefined) this.muteStreamAudio = validated.muteStreamAudio;
 		if (validated.shareAppAudio !== undefined) this.shareAppAudio = validated.shareAppAudio;
 		if (validated.shareDesktopAudio !== undefined) this.shareDesktopAudio = validated.shareDesktopAudio;
@@ -1379,6 +1389,7 @@ class VoiceSettings {
 			videoFrameRate,
 			streamingMode,
 			hideStreamPreview: data.hideStreamPreview ?? this.hideStreamPreview,
+			screenShareSimulcast: data.screenShareSimulcast ?? this.screenShareSimulcast,
 			muteStreamAudio: data.muteStreamAudio ?? this.muteStreamAudio,
 			shareAppAudio: data.shareAppAudio ?? this.shareAppAudio,
 			shareDesktopAudio: data.shareDesktopAudio ?? this.shareDesktopAudio,

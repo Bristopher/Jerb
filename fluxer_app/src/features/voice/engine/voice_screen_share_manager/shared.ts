@@ -14,6 +14,7 @@ import {
 	type TrackSender,
 	type VideoCodec,
 	type VideoEncoding,
+	VideoPreset,
 } from '@app/features/voice/call/CallModel';
 import {
 	activeFluxerVoiceNativeScreenShare,
@@ -377,17 +378,22 @@ function resolveScreenShareEncoding(target: ScreenShareTarget, publishOptions?: 
 	return {maxBitrate: target.maxBitrate, maxFramerate: target.frameRate, priority: 'high'};
 }
 
-function getScreenShareLayeringForCodec(codec: VideoCodec | undefined): ScreenShareLayering {
+function getScreenShareLayeringForCodec(codec: VideoCodec | undefined, target?: ScreenShareTarget): ScreenShareLayering {
 	const fluxerVoice = isActiveRoomFluxerVoice();
-	if (!fluxerVoice && !supportsScalabilityMode()) return {simulcast: false, scalabilityMode: undefined};
-	return resolveScreenShareLayering({
+	const layering = resolveScreenShareLayering({
 		codec,
 		svcSetting: fluxerVoice ? undefined : VoiceSettings.getScreenShareScalabilityModeOverride(),
 		hardwareEncoder:
 			codec !== undefined &&
 			VoiceSettings.getScreenShareEncoderMode() !== 'software' &&
 			getCodecCapabilityReport()[codec].hardwareAccelerated === 'hardware',
+		// Self-host patch (jerb P17): the low layer is for LiveKit rooms only, a Fluxer voice server sends one native stream.
+		simulcastEnabled: !fluxerVoice && VoiceSettings.getScreenShareSimulcast(),
+		...(target ? {target} : {}),
 	});
+	// Self-host patch (jerb P17): the low simulcast layer needs no scalability mode, only the SVC path does.
+	if (!fluxerVoice && !supportsScalabilityMode()) return {...layering, scalabilityMode: undefined};
+	return layering;
 }
 
 function resolveBackupCodecWithinPolicy(
@@ -453,7 +459,7 @@ export async function getEffectivePublishOptions(
 	const backupCodec = resolveBackupCodecWithinPolicy(publishOptions?.backupCodec, policy);
 	const backupCodecPolicy =
 		publishOptions?.backupCodecPolicy ?? (backupCodec ? BackupCodecPolicy.SIMULCAST : undefined);
-	const layering = getScreenShareLayeringForCodec(preferredVideoCodec);
+	const layering = getScreenShareLayeringForCodec(preferredVideoCodec, target);
 	if (target.softwareEncoderClamped && VoiceSettings.getScreenShareEncoderMode() !== 'software') {
 		logger.warn('Screen share target clamped to the software H.264 budget', {
 			codec: preferredVideoCodec,
@@ -470,6 +476,20 @@ export async function getEffectivePublishOptions(
 		screenShareEncoding: resolveScreenShareEncoding(target, publishOptions),
 		degradationPreference: resolveScreenShareDegradationPreference(target),
 		simulcast: layering.simulcast,
+		// Self-host patch (jerb P17): one lower layer (about 720p, same fps cap) for weak viewers; LiveKit adds the top layer itself.
+		...(layering.lowLayer
+			? {
+					screenShareSimulcastLayers: [
+						new VideoPreset(
+							layering.lowLayer.width,
+							layering.lowLayer.height,
+							layering.lowLayer.maxBitrate,
+							layering.lowLayer.maxFramerate,
+							'high',
+						),
+					],
+				}
+			: {}),
 		scalabilityMode: layering.scalabilityMode,
 		backupCodec,
 		...(backupCodecPolicy !== undefined ? {backupCodecPolicy} : {}),
