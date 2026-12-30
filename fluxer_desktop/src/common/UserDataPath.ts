@@ -17,7 +17,8 @@ interface UserDataPaths {
 type ChannelStorageDirectoryMap = Record<BuildChannel, string>;
 
 const channelStorageDirectoryMap: ChannelStorageDirectoryMap = {
-	stable: 'fluxer',
+	// Self-host patch (jerb): own profile folder, never shared with official Fluxer.
+	stable: 'jerb',
 	canary: 'fluxercanary',
 	development: 'fluxerdevelopment',
 };

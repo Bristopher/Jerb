@@ -17,13 +17,14 @@ const {
 } = require('./scripts/packaged-native-artifacts.cjs');
 const execFileAsync = promisify(execFile);
 const CHANNELS = {
+	// Self-host patch (jerb): the stable channel is jerb. Keep equal to src/common/DesktopIdentity.ts.
 	stable: {
-		productName: 'Fluxer',
-		linuxOptDirName: 'Fluxer',
-		artifactProductName: 'Fluxer',
-		appId: 'app.fluxer',
+		productName: 'jerb',
+		linuxOptDirName: 'jerb',
+		artifactProductName: 'jerb',
+		appId: 'app.jerb',
 		iconDirectory: 'icons-stable',
-		packageName: 'fluxer_desktop',
+		packageName: 'jerb_desktop',
 		linuxPackageName: 'fluxer',
 		linuxDesktopId: 'app.fluxer.FluxerDesktop',
 		linuxComment: 'Instant messaging and VoIP',
@@ -1714,7 +1715,7 @@ module.exports = {
 		: {}),
 	appId,
 	productName: installedProductName,
-	copyright: 'Copyright © 2026 Fluxer Platform AB',
+	copyright: 'Copyright © 2026 Fluxer Platform AB. jerb is a self-hosted build of Fluxer (AGPL-3.0-or-later).',
 	artifactName: `${artifactProductName}-\${version}-\${os}-\${arch}.\${ext}`,
 	directories: {
 		buildResources: 'build_resources',

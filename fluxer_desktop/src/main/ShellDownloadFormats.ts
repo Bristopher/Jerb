@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {BUILD_CHANNEL, type BuildChannel} from '@electron/common/BuildChannel';
+import {JERB_REPO_URL} from '@electron/common/Constants';
 
 type DesktopDownloadArch = 'x64' | 'arm64';
 
@@ -28,16 +29,21 @@ function isUsablePackageOrigin(value: string): boolean {
 	return url.protocol === 'https:' || (url.protocol === 'http:' && DESKTOP_PACKAGE_LOOPBACK_HOSTS.has(url.hostname));
 }
 
+function packageOriginOverride(): string | null {
+	const trimmed = process.env?.[PACKAGE_ORIGIN_ENV]?.trim() ?? '';
+	return trimmed.length === 0 || !isUsablePackageOrigin(trimmed) ? null : trimmed.replace(/\/+$/u, '');
+}
+
 export function resolveDesktopPackageOrigin(): string {
-	const override = process.env?.[PACKAGE_ORIGIN_ENV];
-	const trimmed = override?.trim() ?? '';
-	if (trimmed.length === 0 || !isUsablePackageOrigin(trimmed)) {
-		return CHANNEL_PACKAGE_ORIGINS[BUILD_CHANNEL];
-	}
-	return trimmed.replace(/\/+$/u, '');
+	return packageOriginOverride() ?? CHANNEL_PACKAGE_ORIGINS[BUILD_CHANNEL];
 }
 
 export function getUpdateBaseUrl(platform: NodeJS.Platform = process.platform): string {
+	// Self-host patch (jerb): update from our GitHub Releases, never from Fluxer's package server. Velopack
+	// reads releases.win.json and the full nupkg that are attached to the newest release.
+	if (BUILD_CHANNEL === 'stable' && packageOriginOverride() === null) {
+		return `${JERB_REPO_URL}/releases/latest/download`;
+	}
 	return `${resolveDesktopPackageOrigin()}/desktop/${BUILD_CHANNEL}/${platform}/${DESKTOP_DOWNLOAD_ARCH}`;
 }
 

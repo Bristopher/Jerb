@@ -385,6 +385,27 @@ export const InstanceSelector = observer(function InstanceSelector({
 		},
 		[discoverInstance],
 	);
+	// Self-host patch (jerb): a fresh install signs in to our server without asking. The picker still
+	// opens when that server cannot be reached, and whenever another server was used before.
+	const autoConnectStartedRef = useRef(false);
+	useEffect(() => {
+		if (disabled || autoConnectStartedRef.current) {
+			return;
+		}
+		autoConnectStartedRef.current = true;
+		loadKnownInstances()
+			.then((instances) => {
+				const pinned = resolveLocalDevelopmentInstance(instances);
+				if (pinned == null || instances.length > 0 || discoveryRequestOwner.currentRequestId > 0) {
+					return;
+				}
+				onChange(pinned.domain);
+				startDiscovery(pinned.domain, true);
+			})
+			.catch((error) => {
+				logger.warn('Failed to connect to the pinned instance on first run', error);
+			});
+	}, [disabled, discoveryRequestOwner, onChange, startDiscovery]);
 	const handleTrustCertificate = useCallback(() => {
 		const api = getElectronAPI()?.desktopInstanceCertificates;
 		if (api == null || certificatePrompt == null || certificateBusy) {

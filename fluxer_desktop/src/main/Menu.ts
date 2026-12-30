@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {getTabsFeaturesSetting} from '@electron/common/DesktopConfig';
+import {JERB_INSTANCE_URL, JERB_REPO_URL} from '@electron/common/Constants';
 import {DESKTOP_APP_NAME} from '@electron/common/DesktopIdentity';
 import {getAccountViewRegistry} from '@electron/main/AccountViewRegistry';
 import {registeredDesktopInstanceOrigins} from '@electron/main/DesktopOutboundHTTP';
@@ -284,13 +285,14 @@ function buildTemplate(): Array<MenuItemConstructorOptions> {
 			{
 				label: t('desktop.appMenu.website'),
 				click: async () => {
-					await openExternalDeduped('https://fluxer.com');
+					// Self-host patch (jerb): instance + repo links.
+					await openExternalDeduped(JERB_INSTANCE_URL);
 				},
 			},
 			{
 				label: t('desktop.appMenu.github'),
 				click: async () => {
-					await openExternalDeduped('https://github.com/fluxerapp/fluxer');
+					await openExternalDeduped(JERB_REPO_URL);
 				},
 			},
 			{type: 'separator'},
