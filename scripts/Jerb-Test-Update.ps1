@@ -78,7 +78,18 @@ try {
 }
 finally {
     $env:FLUXER_DESKTOP_PACKAGE_ORIGIN = $null
-    Get-TestProcess | ForEach-Object { taskkill /PID $_.ProcessId /T /F 2>$null | Out-Null }
+    # The updater starts the app once more after it was closed, so look until it has stayed away for 10 seconds.
+    $quietSince = Get-Date
+    $giveUp = $quietSince.AddSeconds(60)
+    while ((Get-Date) -lt $quietSince.AddSeconds(10) -and (Get-Date) -lt $giveUp) {
+        $running = @(Get-TestProcess)
+        if ($running) {
+            $running | ForEach-Object { taskkill /PID $_.ProcessId /T /F 2>$null | Out-Null }
+            $quietSince = Get-Date
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    if (Get-TestProcess) { Write-Warning "The test copy is still open, close it by hand: $exe" }
     if ($server -and -not $server.HasExited) { taskkill /PID $server.Id /T /F 2>$null | Out-Null }
     $log = Join-Path $profileDir 'logs\main.log'
     if (Test-Path $log) { Get-Content $log | Select-String 'JerbUpdates|ShellSelfUpdate|update' | Select-Object -Last 15 }
