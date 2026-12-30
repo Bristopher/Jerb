@@ -16,9 +16,13 @@ import type {
 } from '@app/features/voice/engine/VoiceMediaGraph';
 import {voiceMediaGraphStore} from '@app/features/voice/engine/VoiceMediaGraphStore';
 import {asVoiceTrackSource, VoiceTrackSource} from '@app/features/voice/engine/VoiceTrackSource';
+import ScreenShareViewerQuality from '@app/features/voice/state/ScreenShareViewerQuality';
 import {
+	applyScreenShareViewerQualityChoice,
 	clearScreenShareViewerDemand,
 	resolveScreenSharePublicationVideoRequest,
+	type ScreenShareViewerQualityChoice,
+	syncScreenShareViewerQualityChoice,
 } from '@app/features/voice/utils/ScreenShareSubscriptionPolicy';
 
 const logger = new Logger('ScreenShareSubscriptionManager');
@@ -49,6 +53,7 @@ export class ScreenShareSubscriptionManager extends PublicationSubscriptionManag
 
 	setRoom(room: Room | null): void {
 		clearScreenShareViewerDemand();
+		ScreenShareViewerQuality.reset();
 		this.update(() => {
 			this.room = room;
 		});
@@ -219,11 +224,27 @@ export class ScreenShareSubscriptionManager extends PublicationSubscriptionManag
 		});
 	}
 
+	// Self-host patch (jerb P18): Auto / High / Data saver pick from the viewer, applied straight to the remote publication.
+	setViewerQualityChoice(participantIdentity: string, choice: ScreenShareViewerQualityChoice): void {
+		ScreenShareViewerQuality.setChoice(participantIdentity, choice);
+		for (const publication of this.getActiveScreenSharePublications(this.getParticipant(participantIdentity))) {
+			applyScreenShareViewerQualityChoice({
+				publication,
+				label: participantIdentity,
+				choice,
+				onError: (operation, _label, error) => {
+					logger.warn('Failed to apply the viewer screen share quality choice', {participantIdentity, operation, error});
+				},
+			});
+		}
+	}
+
 	private applyQuality(
 		participantIdentity: string,
 		publication: RemoteTrackPublication,
 		quality: VoiceMediaGraphVideoQuality,
 	): VoiceMediaGraphVideoQuality | null {
+		syncScreenShareViewerQualityChoice(publication, ScreenShareViewerQuality.getChoice(participantIdentity));
 		const request = resolveScreenSharePublicationVideoRequest(publication, qualityMap[quality]);
 		const applied = this.runPublicationOperation(participantIdentity, publication, request.operation, () => {
 			if (request.operation === 'setVideoDimensions') {

@@ -22,6 +22,10 @@ import {
 	SCREEN_SHARE_PRIVACY_DESCRIPTOR,
 	SHOW_MY_SCREEN_SHARE_DESCRIPTOR,
 	STOP_STREAMING_DESCRIPTOR,
+	STREAM_QUALITY_AUTO_DESCRIPTOR,
+	STREAM_QUALITY_DATA_SAVER_DESCRIPTOR,
+	STREAM_QUALITY_DESCRIPTOR,
+	STREAM_QUALITY_HIGH_DESCRIPTOR,
 	STREAM_VOLUME_DESCRIPTOR,
 } from '@app/features/ui/action_menu/items/voice_participant_menu_data/shared';
 import {MenuGroup} from '@app/features/ui/action_menu/MenuGroup';
@@ -52,11 +56,13 @@ import ActiveScreenShareSource from '@app/features/voice/state/ActiveScreenShare
 import CallMediaPrefs from '@app/features/voice/state/CallMediaPrefs';
 import {isFluxerVoiceUiActive} from '@app/features/voice/state/FluxerVoiceUi';
 import PopoutWindowManager, {isVoicePopoutSupported} from '@app/features/voice/state/PopoutWindowManager';
+import ScreenShareViewerQuality from '@app/features/voice/state/ScreenShareViewerQuality';
 import StreamAudioPrefs from '@app/features/voice/state/StreamAudioPrefs';
 import VoiceCallLayout from '@app/features/voice/state/VoiceCallLayout';
 import VoiceSettings from '@app/features/voice/state/VoiceSettings';
 import {isScreenShareRollbackIncompleteError} from '@app/features/voice/utils/ScreenShareRollbackIncompleteError';
 import {handleScreenShareError} from '@app/features/voice/utils/ScreenShareUtils';
+import type {ScreenShareViewerQualityChoice} from '@app/features/voice/utils/ScreenShareSubscriptionPolicy';
 import {VOICE_STOP_WATCHING_DESCRIPTOR} from '@app/features/voice/utils/VoiceMessageDescriptors';
 import {buildVoiceParticipantIdentity} from '@app/features/voice/utils/VoiceParticipantIdentity';
 import type {I18n} from '@lingui/core';
@@ -188,6 +194,26 @@ function buildStreamAudioActions(
 			factoryDefaultValue: 100,
 		},
 	];
+}
+
+// Self-host patch (jerb P18): viewer quality picker for a remote screen share (Auto / High / Data saver), session only.
+function buildStreamQualitySubmenu(options: VoiceParticipantStreamMenuBuilderOptions): MenuSubmenuItemType | null {
+	const {i18n, source, participantIdentity} = options;
+	if (source.state.kind !== 'remote-watched' || !participantIdentity) return null;
+	const current = ScreenShareViewerQuality.getChoice(participantIdentity);
+	const choices: Array<[ScreenShareViewerQualityChoice, string]> = [
+		['auto', i18n._(STREAM_QUALITY_AUTO_DESCRIPTOR)],
+		['high', i18n._(STREAM_QUALITY_HIGH_DESCRIPTOR)],
+		['dataSaver', i18n._(STREAM_QUALITY_DATA_SAVER_DESCRIPTOR)],
+	];
+	return {
+		label: i18n._(STREAM_QUALITY_DESCRIPTOR),
+		items: choices.map(([choice, label]) => ({
+			label,
+			checked: current === choice,
+			onChange: () => VoiceRuntime.engine?.setScreenShareViewerQuality(participantIdentity, choice),
+		})),
+	};
 }
 
 function buildStreamPopoutAction(options: VoiceParticipantStreamMenuBuilderOptions): MenuItemType | null {
@@ -324,6 +350,8 @@ export function buildVoiceParticipantStreamMenu(
 	const groups: Array<MenuGroupType> = [{items: stateActions}];
 	const audioActions = buildStreamAudioActions(options);
 	if (audioActions.length > 0) groups.push({items: audioActions});
+	const qualitySubmenu = buildStreamQualitySubmenu(options);
+	if (qualitySubmenu) groups.push({items: [qualitySubmenu]});
 	const viewActions = [
 		buildStreamHideTileAction(options),
 		buildStreamPopoutAction(options),

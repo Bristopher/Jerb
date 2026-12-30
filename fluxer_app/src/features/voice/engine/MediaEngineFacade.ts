@@ -246,6 +246,7 @@ import VoiceP2pConsent from '@app/features/voice/state/VoiceP2pConsent';
 import VoiceRegionTeleport from '@app/features/voice/state/VoiceRegionTeleport';
 import VoiceSessionRestore, {type VoiceSessionRestoreSnapshot} from '@app/features/voice/state/VoiceSessionRestore';
 import VoiceSettings from '@app/features/voice/state/VoiceSettings';
+import type {ScreenShareViewerQualityChoice} from '@app/features/voice/utils/ScreenShareSubscriptionPolicy';
 import {resolveCameraKeybindStep} from '@app/features/voice/utils/CameraKeybind';
 import type {ScreenShareContentSource} from '@app/features/voice/utils/CodecCapabilityDetector';
 import {
@@ -3623,6 +3624,10 @@ class MediaEngineFacade extends Store {
 			options,
 			publishOptions,
 		);
+	}
+
+	setScreenShareViewerQuality(participantIdentity: string, choice: ScreenShareViewerQualityChoice): void {
+		VoiceEngineV2AppSubscriptionAdapter.setScreenShareViewerQuality(participantIdentity, choice);
 	}
 
 	applyLocalAudioPreferencesForUser(userId: string): void {
