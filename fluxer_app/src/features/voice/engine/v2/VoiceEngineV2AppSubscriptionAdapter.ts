@@ -11,6 +11,7 @@ import type {
 } from '@app/features/voice/engine/VoiceMediaGraph';
 import {voiceMediaGraphStore} from '@app/features/voice/engine/VoiceMediaGraphStore';
 import {isScreenShareAudioPublicationLike, VoiceTrackSource} from '@app/features/voice/engine/VoiceTrackSource';
+import type {ScreenShareViewerQualityChoice} from '@app/features/voice/utils/ScreenShareSubscriptionPolicy';
 import type {
 	VoiceEngineV2ParticipantVolumeOptions,
 	VoiceEngineV2RemoteTrackSubscriptionOptions,
@@ -168,6 +169,10 @@ class VoiceEngineV2AppSubscriptionAdapter extends Store {
 
 	unsubscribeFromScreenShare(participantIdentity: string): void {
 		this.screenShareManager.unsubscribeFromParticipant(participantIdentity);
+	}
+
+	setScreenShareViewerQuality(participantIdentity: string, choice: ScreenShareViewerQualityChoice): void {
+		this.screenShareManager.setViewerQualityChoice(participantIdentity, choice);
 	}
 
 	setScreenShareContext(participantIdentity: string, context: VoiceMediaGraphSubscriptionContext): void {

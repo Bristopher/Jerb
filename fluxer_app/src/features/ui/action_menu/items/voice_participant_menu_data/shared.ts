@@ -44,6 +44,22 @@ export function formatUserBalance(i18n: I18n, value: number): string {
 	return i18n._(rounded < 0 ? BALANCE_LEFT_DESCRIPTOR : BALANCE_RIGHT_DESCRIPTOR, {percent});
 }
 
+export const STREAM_QUALITY_DESCRIPTOR = msg({
+	message: 'Stream quality',
+	comment: 'Voice menu submenu label for how much video quality a viewer wants from a remote screen share.',
+});
+export const STREAM_QUALITY_AUTO_DESCRIPTOR = msg({
+	message: 'Auto',
+	comment: 'Stream quality choice: let the connection decide the quality.',
+});
+export const STREAM_QUALITY_HIGH_DESCRIPTOR = msg({
+	message: 'High',
+	comment: 'Stream quality choice: always ask for the sharpest version of a remote screen share.',
+});
+export const STREAM_QUALITY_DATA_SAVER_DESCRIPTOR = msg({
+	message: 'Data saver',
+	comment: 'Stream quality choice: ask for the smaller, lower bandwidth version of a remote screen share.',
+});
 export const STREAM_VOLUME_DESCRIPTOR = msg({
 	message: 'Stream volume',
 	comment: 'Voice menu slider label that controls volume of an incoming screen share with audio.',

@@ -59,6 +59,67 @@ const SCREEN_SHARE_VIEWER_DEMAND_PIXEL_DENSITY_MAX = 2;
 
 const viewerDemandByTrackSid = new Map<string, Map<string, ScreenShareViewerDemandDimensions>>();
 
+// Self-host patch (jerb P18): the viewer's own Auto / High / Data saver pick. High and Data saver pin the layer the SFU
+// forwards (setVideoQuality HIGH / LOW) and switch the tile-size demand off; Auto leaves adaptive stream in charge.
+export type ScreenShareViewerQualityChoice = 'auto' | 'high' | 'dataSaver';
+const viewerQualityOverrideByTrackSid = new Map<string, VideoQuality>();
+
+export function resolveScreenShareViewerQualityOverride(choice: ScreenShareViewerQualityChoice): VideoQuality | null {
+	if (choice === 'high') return VideoQuality.HIGH;
+	if (choice === 'dataSaver') return VideoQuality.LOW;
+	return null;
+}
+
+function hasScreenShareViewerQualityOverride(publication: ScreenSharePublicationTarget): boolean {
+	return Boolean(publication.trackSid) && viewerQualityOverrideByTrackSid.has(publication.trackSid as string);
+}
+
+export function applyScreenShareViewerQualityChoice({
+	publication,
+	label,
+	choice,
+	onError,
+}: {
+	publication: ScreenSharePublicationTarget | null | undefined;
+	label: string;
+	choice: ScreenShareViewerQualityChoice;
+	onError?: ScreenSharePublicationErrorHandler;
+}): void {
+	const trackSid = publication?.trackSid;
+	if (!publication || !trackSid) return;
+	const quality = resolveScreenShareViewerQualityOverride(choice);
+	if (quality === null) {
+		viewerQualityOverrideByTrackSid.delete(trackSid);
+		if (typeof publication.setVideoQuality === 'function') {
+			try {
+				publication.setVideoQuality(SCREEN_SHARE_VIEWER_DEMAND_MAX_QUALITY);
+			} catch (error) {
+				onError?.('setVideoQuality', label, error);
+			}
+		}
+		applyPublicationViewerDemand(publication, label, onError);
+		return;
+	}
+	viewerQualityOverrideByTrackSid.set(trackSid, quality);
+	if (typeof publication.setVideoQuality !== 'function') return;
+	try {
+		publication.setVideoQuality(quality);
+	} catch (error) {
+		onError?.('setVideoQuality', label, error);
+	}
+}
+
+export function syncScreenShareViewerQualityChoice(
+	publication: ScreenSharePublicationTarget,
+	choice: ScreenShareViewerQualityChoice,
+): void {
+	const trackSid = publication.trackSid;
+	if (!trackSid) return;
+	const quality = resolveScreenShareViewerQualityOverride(choice);
+	if (quality === null) viewerQualityOverrideByTrackSid.delete(trackSid);
+	else viewerQualityOverrideByTrackSid.set(trackSid, quality);
+}
+
 function resolveLiveKitScreenShareViewerDemandPixelDensity(devicePixelRatio: number): number {
 	if (!Number.isFinite(devicePixelRatio) || devicePixelRatio <= 0) return 1;
 	return devicePixelRatio > 2 ? 2 : 1;
@@ -104,6 +165,7 @@ function hasScreenShareViewerDemandTrack(publication: ScreenSharePublicationTarg
 
 export function clearScreenShareViewerDemand(): void {
 	viewerDemandByTrackSid.clear();
+	viewerQualityOverrideByTrackSid.clear();
 }
 
 function selectLargestScreenShareViewerDemand(
@@ -146,6 +208,7 @@ function applyPublicationViewerDemand(
 	onError?: ScreenSharePublicationErrorHandler,
 ): void {
 	if (!hasScreenShareViewerDemandTrack(publication) || !allowsScreenShareViewerDemand(publication.videoQuality)) return;
+	if (hasScreenShareViewerQualityOverride(publication)) return;
 	const demand = getScreenShareViewerDemand(publication.trackSid);
 	if (!demand) return;
 	setPublicationVideoDimensions(publication, label, demand, onError);
@@ -158,6 +221,7 @@ function restorePublicationVideoQuality(
 ): void {
 	if (typeof publication.setVideoQuality !== 'function') return;
 	if (publication.isDesired === false || !allowsScreenShareViewerDemand(publication.videoQuality)) return;
+	if (hasScreenShareViewerQualityOverride(publication)) return;
 	try {
 		publication.setVideoQuality(SCREEN_SHARE_VIEWER_DEMAND_MAX_QUALITY);
 	} catch (error) {
@@ -225,6 +289,8 @@ export function resolveScreenSharePublicationVideoRequest(
 	publication: ScreenSharePublicationTarget,
 	videoQuality: VideoQuality,
 ): ScreenSharePublicationVideoRequest {
+	const override = publication.trackSid ? viewerQualityOverrideByTrackSid.get(publication.trackSid) : undefined;
+	if (override !== undefined) return {operation: 'setVideoQuality', quality: override};
 	if (!hasScreenShareViewerDemandTrack(publication) || !allowsScreenShareViewerDemand(videoQuality)) {
 		return {operation: 'setVideoQuality', quality: videoQuality};
 	}

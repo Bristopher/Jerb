@@ -162,6 +162,7 @@ import PopoutWindowManager, {
 import SoundboardPrefs from '@app/features/voice/state/SoundboardPrefs';
 import {isSoundboardCallActive} from '@app/features/voice/state/SoundboardSwitch';
 import StageOptimisticRoles from '@app/features/voice/state/StageOptimisticRoles';
+import ScreenShareViewerQuality from '@app/features/voice/state/ScreenShareViewerQuality';
 import StreamAudioPrefs from '@app/features/voice/state/StreamAudioPrefs';
 import VoiceCallLayout from '@app/features/voice/state/VoiceCallLayout';
 import VoiceSettings from '@app/features/voice/state/VoiceSettings';
@@ -372,6 +373,7 @@ export function useVoiceParticipantMenuData(options: VoiceParticipantMenuDataOpt
 	const isStreamMuted = streamKey ? StreamAudioPrefs.isMuted(streamKey, user.id) : false;
 	const callId = VoiceRuntime.connectionId ?? '';
 	const participantIdentity = connectionId ? buildVoiceParticipantIdentity(user.id, connectionId) : '';
+	const streamQualityChoice = participantIdentity ? ScreenShareViewerQuality.getChoice(participantIdentity) : 'auto';
 	const isVideoDisabled = isFluxerVoiceSwitchOn()
 		? callId !== '' && CallMediaPrefs.isVideoDisabled(user.id)
 		: callId !== '' && participantIdentity !== '' && CallMediaPrefs.isLiveKitVideoDisabled(callId, participantIdentity);
@@ -1656,6 +1658,7 @@ export function useVoiceParticipantMenuData(options: VoiceParticipantMenuDataOpt
 		streamKey,
 		streamVolume,
 		isStreamMuted,
+		streamQualityChoice,
 		hiddenConnectionCount,
 		deviceConnectionCount,
 		isDeviceGroupExpanded,
