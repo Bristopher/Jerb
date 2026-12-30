@@ -63,14 +63,14 @@ const ACTION_CHANNELS = new Map([
 	['quit', SPLASH_QUIT_CHANNEL],
 ]);
 const DEFAULT_STRINGS = Object.freeze({
-	windowTitle: 'Fluxer Updater',
+	windowTitle: 'jerb Updater',
 	checkingForUpdates: 'Checking for updates…',
 	downloadingUpdates: 'Downloading update {current} of {total}…',
 	installingUpdates: 'Installing update {current} of {total}…',
 	verifying: 'Verifying files…',
 	downloadStalled: 'Download stalled. Retrying in {seconds} sec…',
 	updateFailed: 'Update failed. Retrying in {seconds} sec…',
-	shellUpdateDownloading: 'Updating Fluxer…',
+	shellUpdateDownloading: 'Updating jerb…',
 	shellUpdateRestarting: 'Restarting to finish the update…',
 	blockedUpdateRequired: 'Update required to continue',
 	blockedUpdateUnreachable: "Can't reach the Fluxer update server",

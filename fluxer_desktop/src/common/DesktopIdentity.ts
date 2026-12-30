@@ -2,13 +2,15 @@
 
 import {BUILD_CHANNEL, type BuildChannel} from '@electron/common/BuildChannel';
 
+// Self-host patch (jerb): every `stable` value below is ours, so jerb installs beside official Fluxer.
+// Keep them equal to CHANNELS.stable in electron-builder.config.cjs and to scripts/Jerb-Build-Desktop.ps1.
 const DESKTOP_APP_NAMES: Record<BuildChannel, string> = {
-	stable: 'Fluxer',
+	stable: 'jerb',
 	canary: 'Fluxer Canary',
 	development: 'Fluxer Development',
 };
 const MACOS_BUNDLE_IDS: Record<BuildChannel, string> = {
-	stable: 'app.fluxer',
+	stable: 'app.jerb',
 	canary: 'app.fluxer.canary',
 	development: 'app.fluxer.development',
 };
@@ -28,17 +30,17 @@ const LINUX_PORTAL_SESSION_TOKENS: Record<BuildChannel, string> = {
 	development: 'fluxer_development_global_shortcuts',
 };
 const WINDOWS_VELOPACK_IDS: Record<BuildChannel, string> = {
-	stable: 'fluxer_desktop',
+	stable: 'jerb_desktop',
 	canary: 'fluxer_desktop_canary',
 	development: 'fluxer_desktop_development',
 };
 const WINDOWS_APP_USER_MODEL_IDS: Record<BuildChannel, string> = {
-	stable: 'Fluxer.Fluxer',
+	stable: 'Jerb.Jerb',
 	canary: 'Fluxer.Fluxer.Canary',
 	development: 'Fluxer.Fluxer.Development',
 };
 const WINDOWS_TOAST_ACTIVATOR_CLSIDS: Record<BuildChannel, string> = {
-	stable: '{48EEF21B-F3AE-431E-8CF2-386FFB2143F2}',
+	stable: '{4AF66A3A-9E3F-4341-80A4-CF4407DB0B27}',
 	canary: '{9CEDB5C0-3552-43B0-A279-2232E0CDF74C}',
 	development: '{B277AB5D-371C-4098-A76D-1DAE00AC0863}',
 };
@@ -55,7 +57,7 @@ export const OTHER_CHANNEL_LINUX_DESKTOP_FILES: ReadonlySet<string> = new Set(
 		.flatMap((channel) => [LINUX_DESKTOP_ENTRY_IDS[channel], LEGACY_LINUX_DESKTOP_ENTRY_IDS[channel]])
 		.map((id) => `${id}.desktop`),
 );
-export const WINDOWS_SHORTCUT_AUTHOR = 'Fluxer Platform AB';
+export const WINDOWS_SHORTCUT_AUTHOR = 'jerb';
 export const WINDOWS_VELOPACK_ID = WINDOWS_VELOPACK_IDS[BUILD_CHANNEL];
 export const WINDOWS_LEGACY_SQUIRREL_ID = 'fluxer_app';
 export const WINDOWS_APP_USER_MODEL_ID = WINDOWS_APP_USER_MODEL_IDS[BUILD_CHANNEL];

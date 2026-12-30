@@ -37,7 +37,8 @@ export const VISIONARY_LIFETIME_BADGE_LABEL = 'Visionary #42';
 export const LINK_PREVIEW_EXAMPLE_URL = 'https://fluxer.com';
 export const THE_OTHER_PLATFORM_TEMPLATE_EXAMPLE_URL = `https://${THE_OTHER_PLATFORM.toLowerCase()}.new/abcd1234`;
 const DESKTOP_DOWNLOAD_URLS: Record<string, string> = {
-	stable: 'https://fluxer.com/download',
+	// Self-host patch (jerb): downloads come from our GitHub Releases.
+	stable: 'https://github.com/Bristopher/Jerb/releases/latest',
 	canary: 'https://canary.fluxer.com/download',
 	development: 'http://localhost:8088/download',
 };

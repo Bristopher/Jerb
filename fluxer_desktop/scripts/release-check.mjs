@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import {parseArgs} from 'node:util';
 
 const CHANNEL_DATA_DIRECTORIES = Object.freeze({
-	stable: 'fluxer',
+	stable: 'jerb',
 	canary: 'fluxercanary',
 	development: 'fluxerdevelopment',
 });

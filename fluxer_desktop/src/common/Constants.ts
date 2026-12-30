@@ -8,6 +8,12 @@ import {
 	DESKTOP_LOCAL_APP_URL,
 } from '@fluxer/desktop_ipc/src/LocalAppRouteContract';
 
+// Self-host patch (jerb): default server and release repo, in one place.
+export const JERB_INSTANCE_URL = 'https://jerb.bigweld.duckdns.org';
+export const JERB_REPO_URL = 'https://github.com/Bristopher/Jerb';
+
+// Self-host patch (jerb): the scheme stays `fluxer` on purpose. The server only accepts
+// `fluxer://handoff` as the return link of a browser sign-in, and stock web clients open `fluxer://`.
 const CHANNEL_APP_PROTOCOLS: Record<BuildChannel, string> = {
 	stable: 'fluxer',
 	canary: 'fluxer',
@@ -22,9 +28,10 @@ export const CHANNEL_APP_URLS: Record<BuildChannel, string> = {
 	canary: CANARY_APP_URL,
 	development: DEVELOPMENT_APP_URL,
 };
-export const LOCAL_DEVELOPMENT_INSTANCE_URL = BUILD_CHANNEL === 'development' ? DEVELOPMENT_APP_URL : null;
+// Self-host patch (jerb): pins our server in the instance picker (see InstanceSelector.tsx).
+export const LOCAL_DEVELOPMENT_INSTANCE_URL = BUILD_CHANNEL === 'development' ? DEVELOPMENT_APP_URL : JERB_INSTANCE_URL;
 export const DOWNLOAD_PAGE_URLS: Record<BuildChannel, string> = {
-	stable: 'https://fluxer.com/download',
+	stable: `${JERB_REPO_URL}/releases/latest`,
 	canary: 'https://canary.fluxer.com/download',
 	development: 'http://localhost:8088/download',
 };
