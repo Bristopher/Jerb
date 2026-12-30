@@ -14,7 +14,6 @@ import {
 	type TrackSender,
 	type VideoCodec,
 	type VideoEncoding,
-	VideoPreset,
 } from '@app/features/voice/call/CallModel';
 import {
 	activeFluxerVoiceNativeScreenShare,
@@ -480,13 +479,15 @@ export async function getEffectivePublishOptions(
 		...(layering.lowLayer
 			? {
 					screenShareSimulcastLayers: [
-						new VideoPreset(
-							layering.lowLayer.width,
-							layering.lowLayer.height,
-							layering.lowLayer.maxBitrate,
-							layering.lowLayer.maxFramerate,
-							'high',
-						),
+						{
+							width: layering.lowLayer.width,
+							height: layering.lowLayer.height,
+							encoding: {
+								maxBitrate: layering.lowLayer.maxBitrate,
+								maxFramerate: layering.lowLayer.maxFramerate,
+								priority: 'high',
+							},
+						},
 					],
 				}
 			: {}),
