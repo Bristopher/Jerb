@@ -22,6 +22,7 @@ import {armDesktopUpdate, checkDesktopUpdateNow} from '@electron/main/DesktopUpd
 import {armDesktopUpdatePoll, stopDesktopUpdatePoll, wakeDesktopUpdatePoll} from '@electron/main/DesktopUpdatePoll';
 import {DesktopUpdateRun, type DesktopUpdateTakeover} from '@electron/main/DesktopUpdateRun';
 import {hideDockWhenHeadless} from '@electron/main/HeadlessLaunch';
+import {startUpdatesWithoutModules} from '@electron/main/JerbUpdates';
 import {isDesktopUpdateRequested, shouldDisableModuleUpdatesForLaunch} from '@electron/main/LaunchOptions';
 import {relaunchStableLaunchPath} from '@electron/main/LinuxLaunchPath';
 import {getDesktopLocalAppProtocol} from '@electron/main/LocalAppProtocol';
@@ -219,6 +220,7 @@ async function runBootstrap(): Promise<void> {
 	if (!modulesEnabled) {
 		const version = BUNDLED_RENDERER_VERSION ?? 'unknown';
 		logger.info(`Serving the renderer: source=bundled version=${version} bundled=${version}`);
+		startUpdatesWithoutModules(isMainWindowVisible);
 	}
 	let launchBlocked = false;
 	const moduleReady =

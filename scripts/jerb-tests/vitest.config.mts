@@ -10,6 +10,7 @@ export default {
 	root: here,
 	resolve: {
 		alias: [
+			{find: /^@electron\//, replacement: `${path.resolve(here, '../../fluxer_desktop/src').replaceAll('\\', '/')}/`},
 			{find: /^@app\//, replacement: `${app.replaceAll('\\', '/')}/src/`},
 			{find: /^@livekit-src\//, replacement: `${app.replaceAll('\\', '/')}/pkgs/livekit-client/src/`},
 			{
