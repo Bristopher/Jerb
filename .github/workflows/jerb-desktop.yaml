@@ -1,0 +1,83 @@
+# Builds the jerb Windows app on GitHub's free machines and leaves it as a DRAFT release.
+# Nobody sees a draft and no installed app updates to it: publishing it is a separate step that Chris approves.
+name: jerb desktop
+
+on:
+  push:
+    branches: ["jerb/**"]
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: "Second build on the same Fluxer version: 1, 2, ... (0 for the first one)"
+        default: "0"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: jerb-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'Bristopher/Jerb'
+    runs-on: windows-2025
+    timeout-minutes: 120
+    permissions:
+      contents: write # makes the draft release
+    env:
+      PROTOC_VERSION: "36.2"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out, with the history the version number is read from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+
+      - name: Set up pnpm, Rust, protoc and the Velopack packer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $pnpm = (Get-Content package.json -Raw | ConvertFrom-Json).packageManager
+          npm install --global $pnpm
+          rustup show active-toolchain
+          rustup target add wasm32-unknown-unknown
+          gh release download "v$env:PROTOC_VERSION" --repo protocolbuffers/protobuf --pattern "protoc-$env:PROTOC_VERSION-win64.zip" --dir $env:RUNNER_TEMP
+          Expand-Archive "$env:RUNNER_TEMP/protoc-$env:PROTOC_VERSION-win64.zip" "$env:RUNNER_TEMP/protoc"
+          "$env:RUNNER_TEMP\protoc\bin" >> $env:GITHUB_PATH
+          $velopack = (Get-Content fluxer_desktop/package.json -Raw | ConvertFrom-Json).dependencies.velopack -replace '^[\^~]', ''
+          dotnet tool install --global vpk --version $velopack
+
+      - name: Patch tests
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ErrorActionPreference = 'Stop'
+          pnpm install --frozen-lockfile
+          pnpm --dir fluxer_desktop exec vitest run --config ../scripts/jerb-tests/vitest.config.mts
+
+      - name: Build, start once as a test, pack the installer
+        shell: pwsh
+        env:
+          REBUILD: ${{ inputs.rebuild || '0' }}
+        run: ./scripts/Jerb-Build-Desktop.ps1 -SkipInstall -Rebuild ([int]$env:REBUILD)
+
+      - name: Make the draft release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dir = 'fluxer_desktop/dist-electron/velopack-windows-x64'
+          $version = (Get-Content "$dir/releases.win.json" -Raw | ConvertFrom-Json).Assets[0].Version
+          $base = git describe --tags --abbrev=0 --match 'fluxer-desktop-stable@*'
+          $changes = git log --reverse --format='- %s' "$base..HEAD"
+          @("Built on Fluxer ``$base``.", '', 'What jerb adds:', $changes) | Set-Content notes.md
+          $files = Get-ChildItem $dir -File | Where-Object Name -NotLike '*-Portable.zip' | ForEach-Object FullName
+          gh release create "v$version" $files --draft --target $env:GITHUB_SHA --title "jerb $version" --notes-file notes.md
