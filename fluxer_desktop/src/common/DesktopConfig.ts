@@ -12,6 +12,7 @@ import {
 import type {
 	DesktopTroubleshootingSettings,
 	DesktopWindowBehaviorSettings,
+	DesktopWindowMaterial,
 	MonochromeTrayIconTone,
 } from '@electron/common/Types';
 import type {DesktopTabsFeature, DesktopTabsFeatures} from '@fluxer/desktop_ipc/src/DesktopTabsContract';
@@ -92,6 +93,8 @@ interface PersistedDesktopWindowBehaviorSettings {
 	startMinimized?: boolean;
 	rememberWindowState?: boolean;
 	allowTransparency?: boolean;
+	// Self-host patch (jerb P19)
+	windowMaterial?: DesktopWindowMaterial;
 	smoothScrolling?: boolean;
 	middleClickAutoscroll?: boolean;
 }
@@ -99,6 +102,11 @@ interface PersistedDesktopWindowBehaviorSettings {
 interface PersistedDesktopTroubleshootingSettings {
 	disableHardwareAcceleration?: boolean;
 	disableModuleUpdates?: boolean;
+}
+
+// Self-host patch (jerb P19)
+export function isDesktopWindowMaterial(value: unknown): value is DesktopWindowMaterial {
+	return value === 'none' || value === 'mica' || value === 'acrylic';
 }
 
 export function isMonochromeTrayIconTone(value: unknown): value is MonochromeTrayIconTone {
@@ -135,6 +143,8 @@ function getDefaultDesktopWindowBehaviorSettings(): DesktopWindowBehaviorSetting
 		rememberWindowState: true,
 		allowTransparency: false,
 		activeAllowTransparency: false,
+		windowMaterial: 'none',
+		activeWindowMaterial: 'none',
 		smoothScrolling: true,
 		activeSmoothScrolling: true,
 		middleClickAutoscroll: false,
@@ -173,6 +183,9 @@ function sanitizePersistedDesktopWindowBehaviorSettings(
 	}
 	if (typeof value.allowTransparency === 'boolean') {
 		settings.allowTransparency = value.allowTransparency;
+	}
+	if (isDesktopWindowMaterial(value.windowMaterial)) {
+		settings.windowMaterial = value.windowMaterial;
 	}
 	if (typeof value.smoothScrolling === 'boolean') {
 		settings.smoothScrolling = value.smoothScrolling;
@@ -453,6 +466,8 @@ function normalizeDesktopWindowBehaviorSettings(
 			settings?.activeAllowTransparency,
 			settings?.allowTransparency,
 		),
+		windowMaterial: settings?.windowMaterial ?? defaults.windowMaterial,
+		activeWindowMaterial: settings?.activeWindowMaterial ?? defaults.activeWindowMaterial,
 		smoothScrolling: firstBoolean(defaults.smoothScrolling, settings?.smoothScrolling),
 		activeSmoothScrolling: firstBoolean(
 			defaults.smoothScrolling,
@@ -485,6 +500,7 @@ function serializeDesktopWindowBehaviorSettings(
 		useNativeTitleBar: settings.useNativeTitleBar,
 		rememberWindowState: settings.rememberWindowState,
 		allowTransparency: settings.allowTransparency,
+		windowMaterial: settings.windowMaterial,
 		smoothScrolling: settings.smoothScrolling,
 		middleClickAutoscroll: settings.middleClickAutoscroll,
 		startMinimized: settings.startMinimized,
