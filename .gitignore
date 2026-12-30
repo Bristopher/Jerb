@@ -61,3 +61,20 @@
 
 **/.DS_Store
 **/Thumbs.db
+
+# Self-host: local-only / generated / SECRET files, never commit
+.history/
+.myArchive/
+.vscode/commands/
+config/config.json
+unraid/config/
+
+
+# Self-host: local desktop build outputs
+fluxer_desktop/.velopack/
+fluxer_desktop/dist-electron/
+fluxer_desktop/native/win-game-capture/*.dll
+fluxer_desktop/native/win-game-capture/*.exe
+fluxer_desktop/native/win-game-capture/fluxer-vulkan-layer.*.json
+# Obsolete pre-2026-08 native voice crate (removed upstream); ignore leftover local build dirs
+fluxer_desktop/native/webrtc-sender/
