@@ -105,7 +105,7 @@ try {
 
     if (-not $SkipCheck) {
         Write-Step 'Smoke test: start the packaged app with a throwaway profile'
-        node scripts/release-check.mjs --app $packDir --channel stable --expect-renderer $Version
+        node scripts/release-check.mjs --app $packDir --channel stable --expect-renderer $Version --expect-source bundled --workdir dist-electron
         Assert-LastExit 'release-check'
     }
 

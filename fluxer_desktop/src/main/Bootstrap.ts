@@ -216,6 +216,10 @@ async function runBootstrap(): Promise<void> {
 		await refuseUnsupportedBuild('the module system is turned off and this build has no offline renderer');
 		return;
 	}
+	if (!modulesEnabled) {
+		const version = BUNDLED_RENDERER_VERSION ?? 'unknown';
+		logger.info(`Serving the renderer: source=bundled version=${version} bundled=${version}`);
+	}
 	let launchBlocked = false;
 	const moduleReady =
 		storeOpening === null
