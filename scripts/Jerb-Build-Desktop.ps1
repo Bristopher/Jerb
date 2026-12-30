@@ -41,13 +41,22 @@ function Write-Step([string]$Text) {
 }
 
 # --- Version: plain x.y.z, taken from the upstream tag, so the updater sees every new base as newer ---
-if (-not $Version) {
+$fromTag = -not $Version
+if ($fromTag) {
     $tag = git -C $repoRoot describe --tags --abbrev=0 --match 'fluxer-desktop-stable@*'
     Assert-LastExit 'git describe'
     $Version = $tag -replace '^fluxer-desktop-stable@', ''
 }
 if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)$') { throw "Version must be plain x.y.z, got '$Version'" }
-$parts = @([int]$Matches[1], [int]$Matches[2], ([int]$Matches[3] + $Rebuild))
+$parts = @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
+if ($fromTag) {
+    # Upstream's last part is the time of day (HHMMSS, up to 235959), but Windows file versions stop at 65535. Counting
+    # in steps of two seconds keeps the order and fits (at most 43199).
+    $time = $parts[2]
+    $seconds = [math]::Floor($time / 10000) * 3600 + [math]::Floor($time % 10000 / 100) * 60 + $time % 100
+    $parts[2] = [int][math]::Floor($seconds / 2)
+}
+$parts[2] += $Rebuild
 if ($parts | Where-Object { $_ -gt 65535 }) { throw "Windows file versions allow at most 65535 per part: $($parts -join '.')" }
 $Version = $parts -join '.'
 
@@ -133,7 +142,7 @@ try {
         if (-not (Get-ChildItem $outputDir -Filter $pattern)) { throw "Velopack did not produce $pattern" }
     }
 
-    Get-ChildItem $outputDir -File | Where-Object Name -NE 'SHA256SUMS.txt' |
+    Get-ChildItem $outputDir -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' -and $_.Name -notlike '*-Portable.zip' } |
         ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
         Set-Content (Join-Path $outputDir 'SHA256SUMS.txt')
 
