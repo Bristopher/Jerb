@@ -148,6 +148,15 @@ const SCREEN_SHARE_ENCODER_FAILED_DESCRIPTOR = msg({
 	context: 'screen-share',
 });
 
+function readIdealConstraintValue(constraint: MediaTrackConstraints['height']): number {
+	if (typeof constraint === 'number') return constraint;
+	if (constraint && typeof constraint === 'object') {
+		const value = constraint.ideal ?? constraint.exact;
+		if (typeof value === 'number') return value;
+	}
+	return 0;
+}
+
 type ScreenShareCaptureGeometryUpdate = 'unchanged' | 'applied' | 'failed' | 'needs-capture-restart';
 
 function screenShareSourceHasClonedTracks(track: LocalVideoTrack): boolean {
@@ -1243,6 +1252,22 @@ class VoiceEngineV2AppScreenShareExecutionAdapter extends Store {
 		}
 		try {
 			await mediaStreamTrack.applyConstraints(nextConstraints);
+			// Self-host patch (jerb P16): applyConstraints cannot enlarge a display capture past the size it was started at,
+			// so a resolution increase that the capture did not reach needs the existing capture restart instead.
+			const previousHeight = readIdealConstraintValue(currentConstraints.height);
+			const capturedHeight = mediaStreamTrack.getSettings?.().height;
+			if (
+				resolution.height > 0 &&
+				resolution.height > previousHeight &&
+				typeof capturedHeight === 'number' &&
+				capturedHeight < resolution.height * 0.98
+			) {
+				logger.info('Screen share resolution increase was not reached by applyConstraints; restarting capture', {
+					requestedHeight: resolution.height,
+					capturedHeight,
+				});
+				return 'needs-capture-restart';
+			}
 			return 'applied';
 		} catch (error) {
 			logger.warn('Failed to update active screen share constraints', {error, resolution});
