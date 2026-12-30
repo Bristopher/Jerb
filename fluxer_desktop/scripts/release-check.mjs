@@ -309,13 +309,31 @@ async function waitForRenderer({logPath, debugPort, version, timeoutMs, label, c
 	);
 }
 
+// Matches on the sandbox copy's full path, never on the name alone: the installed app may be open on the same PC.
+function sandboxProcessIds(executable) {
+	try {
+		const listed = execFileSync(
+			'powershell.exe',
+			[
+				'-NoProfile',
+				'-NonInteractive',
+				'-Command',
+				'Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $env:RELEASE_CHECK_EXECUTABLE } | ForEach-Object { $_.ProcessId }',
+			],
+			{encoding: 'utf8', env: {...process.env, RELEASE_CHECK_EXECUTABLE: executable}},
+		);
+		return listed.split(/\s+/u).filter(Boolean);
+	} catch (error) {
+		process.stderr.write(`could not list the processes of ${executable}: ${error.message}\n`);
+		return [];
+	}
+}
+
 function killWindowsTree(child, executable) {
-	for (const args of [
-		['/PID', String(child.pid), '/T', '/F'],
-		['/IM', path.basename(executable), '/T', '/F'],
-	]) {
+	const childIsRunning = child.exitCode == null && child.signalCode == null;
+	for (const pid of new Set([...(childIsRunning ? [String(child.pid)] : []), ...sandboxProcessIds(executable)])) {
 		try {
-			execFileSync('taskkill', args, {stdio: 'ignore'});
+			execFileSync('taskkill', ['/PID', pid, '/T', '/F'], {stdio: 'ignore'});
 		} catch {}
 	}
 }
