@@ -1,5 +1,13 @@
-import {applyScreenShareViewerQualityChoice, applyScreenShareViewerDemand, clearScreenShareViewerDemand, resolveScreenSharePublicationVideoRequest} from '@app/features/voice/utils/ScreenShareSubscriptionPolicy';
-import {resolveScreenShareLayering} from '@app/features/voice/utils/ScreenShareOptions';
+import {
+	buildScreenShareSenderParameters,
+	resolveScreenShareLayering,
+} from '@app/features/voice/utils/ScreenShareOptions';
+import {
+	applyScreenShareViewerDemand,
+	applyScreenShareViewerQualityChoice,
+	clearScreenShareViewerDemand,
+	resolveScreenSharePublicationVideoRequest,
+} from '@app/features/voice/utils/ScreenShareSubscriptionPolicy';
 import {computeVideoEncodings} from '@livekit-src/room/participant/publishUtils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -64,8 +72,56 @@ describe('P17: smaller stream for weak viewers', () => {
 			],
 		} as Parameters<typeof computeVideoEncodings>[3]);
 		expect(encodings).toHaveLength(2);
-		expect(encodings[0]).toMatchObject({rid: 'q', scaleResolutionDownBy: 2, maxBitrate: low.maxBitrate, maxFramerate: 60});
+		expect(encodings[0]).toMatchObject({
+			rid: 'q',
+			scaleResolutionDownBy: 2,
+			maxBitrate: low.maxBitrate,
+			maxFramerate: 60,
+		});
 		expect(encodings[1]).toMatchObject({rid: 'h', scaleResolutionDownBy: 1, maxBitrate: 9_000_000, maxFramerate: 60});
+	});
+});
+
+describe('P17: the smaller stream follows changes during a share', () => {
+	type Input = Parameters<typeof buildScreenShareSenderParameters>[0];
+	const published: Input['encodings'] = [
+		{rid: 'q', scaleResolutionDownBy: 2, maxBitrate: 2_500_000},
+		{rid: 'h', scaleResolutionDownBy: 1, maxBitrate: 6_500_000},
+	];
+	const build = (encodings: Input['encodings'], width: number, height: number, maxBitrate = 9_000_000) =>
+		buildScreenShareSenderParameters({
+			encodings,
+			target: {...share1440p60, width, height, maxBitrate, contentHint: 'motion'} as unknown as Input['target'],
+			capture: {width, height},
+			scalabilityMode: undefined,
+		}).encodings;
+
+	it.each([
+		[2560, 1440, 720],
+		[1920, 1080, 720],
+		[1280, 720, 480],
+		[800, 600, 400],
+	])('a %ix%i picture gets a small stream of %i lines', (width, height, lines) => {
+		const [low, top] = build(published, width, height);
+		expect(height / (low.scaleResolutionDownBy ?? 1)).toBeCloseTo(lines);
+		expect(top.scaleResolutionDownBy).toBe(1);
+	});
+
+	it('gives the small stream its bitrate back after a low one', () => {
+		const lowered = build(published, 2560, 1440, 2_000_000);
+		expect(lowered[0].maxBitrate).toBe(700_000);
+		const raised = build(lowered, 2560, 1440);
+		expect(raised[0].maxBitrate).toBe(build(published, 2560, 1440)[0].maxBitrate);
+		expect((raised[0].maxBitrate ?? 0) + (raised[1].maxBitrate ?? 0)).toBe(9_000_000);
+	});
+
+	it('settles: applying it twice changes nothing', () => {
+		const once = build(published, 1920, 1080);
+		expect(build(once, 1920, 1080)).toEqual(once);
+	});
+
+	it('leaves a single stream alone', () => {
+		expect(build([{maxBitrate: 1}], 2560, 1440)).toMatchObject([{maxBitrate: 9_000_000, scaleResolutionDownBy: 1}]);
 	});
 });
 

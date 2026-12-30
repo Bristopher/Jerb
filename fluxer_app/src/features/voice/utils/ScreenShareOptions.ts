@@ -486,29 +486,36 @@ const SCREEN_SHARE_LOW_LAYER_SHORT_SIDE = 720;
 const SCREEN_SHARE_LOW_LAYER_MIN_BITRATE_BPS = 1_500_000;
 const SCREEN_SHARE_LOW_LAYER_MAX_BITRATE_BPS = 2_500_000;
 const SCREEN_SHARE_LOW_LAYER_MAX_SHARE_OF_TOTAL = 0.35;
+const SCREEN_SHARE_LOW_LAYER_MIN_DOWNSCALE = 1.5;
+
+// The small layer that belongs to a sent picture of this size. It is always clearly smaller than the picture itself.
+function resolveLowLayerForSentSize(
+	sent: {width: number; height: number},
+	frameRate: SupportedScreenShareFrameRate,
+	bitrate: ScreenShareTarget['bitrate'],
+	totalBitrate: number,
+): {scale: number; maxBitrate: number} {
+	const shortSide = Math.min(sent.width, sent.height);
+	const scale = Math.max(SCREEN_SHARE_LOW_LAYER_MIN_DOWNSCALE, shortSide / SCREEN_SHARE_LOW_LAYER_SHORT_SIDE);
+	const pixels = (sent.width * sent.height) / (scale * scale);
+	const computed = computeScreenShareBitrateBps(pixels, resolveBitrateRungForPixels(pixels), frameRate, bitrate);
+	const clamped = Math.min(
+		SCREEN_SHARE_LOW_LAYER_MAX_BITRATE_BPS,
+		Math.max(SCREEN_SHARE_LOW_LAYER_MIN_BITRATE_BPS, computed),
+	);
+	return {scale, maxBitrate: Math.min(clamped, Math.floor(totalBitrate * SCREEN_SHARE_LOW_LAYER_MAX_SHARE_OF_TOTAL))};
+}
 
 export function resolveScreenShareLowLayer(
 	target: NonNullable<ScreenShareLayeringInput['target']>,
 ): ScreenShareSimulcastLayer | null {
 	const shortSide = Math.min(target.width, target.height);
 	if (!(shortSide > SCREEN_SHARE_LOW_LAYER_SHORT_SIDE)) return null;
-	const scale = SCREEN_SHARE_LOW_LAYER_SHORT_SIDE / shortSide;
-	const width = Math.max(2, Math.round((target.width * scale) / 2) * 2);
-	const height = Math.max(2, Math.round((target.height * scale) / 2) * 2);
-	const computed = computeScreenShareBitrateBps(
-		width * height,
-		resolveBitrateRungForPixels(width * height),
-		target.frameRate,
-		target.bitrate,
-	);
-	const clamped = Math.min(
-		SCREEN_SHARE_LOW_LAYER_MAX_BITRATE_BPS,
-		Math.max(SCREEN_SHARE_LOW_LAYER_MIN_BITRATE_BPS, computed),
-	);
+	const {scale, maxBitrate} = resolveLowLayerForSentSize(target, target.frameRate, target.bitrate, target.maxBitrate);
 	return {
-		width,
-		height,
-		maxBitrate: Math.min(clamped, Math.floor(target.maxBitrate * SCREEN_SHARE_LOW_LAYER_MAX_SHARE_OF_TOTAL)),
+		width: Math.max(2, Math.round(target.width / scale / 2) * 2),
+		height: Math.max(2, Math.round(target.height / scale / 2) * 2),
+		maxBitrate,
 		maxFramerate: target.frameRate,
 	};
 }
@@ -591,18 +598,6 @@ function distributeScreenShareBitrate(
 	maxBitrate: number,
 ): Array<number> {
 	if (encodings.length === 1) return [maxBitrate];
-	if (
-		encodings.length === 2 &&
-		encodings.every((encoding) => typeof encoding.maxBitrate === 'number' && encoding.maxBitrate > 0)
-	) {
-		// Self-host patch (jerb P17): a two layer simulcast keeps the small layer's own bitrate, the rest goes to the top layer.
-		const lowIndex = (encodings[0].scaleResolutionDownBy ?? 1) >= (encodings[1].scaleResolutionDownBy ?? 1) ? 0 : 1;
-		const low = Math.min(
-			encodings[lowIndex].maxBitrate ?? 0,
-			Math.floor(maxBitrate * SCREEN_SHARE_LOW_LAYER_MAX_SHARE_OF_TOTAL),
-		);
-		return lowIndex === 0 ? [low, maxBitrate - low] : [maxBitrate - low, low];
-	}
 	const weights = encodings.map((encoding) =>
 		typeof encoding.maxBitrate === 'number' && encoding.maxBitrate > 0 ? encoding.maxBitrate : 0,
 	);
@@ -644,6 +639,19 @@ export function buildScreenShareSenderParameters(input: ScreenShareSenderParamet
 				)
 			: input.target.maxBitrate;
 	const bitrates = distributeScreenShareBitrate(input.encodings, maxBitrate);
+	const scales = input.encodings.map((encoding) => ((encoding.scaleResolutionDownBy ?? 1) / baseScale) * targetScale);
+	if (input.encodings.length === 2) {
+		// Self-host patch (jerb P17): the small layer follows what is really sent, also after a change during the share.
+		const sent = input.capture
+			? {width: input.capture.width / targetScale, height: input.capture.height / targetScale}
+			: input.target;
+		const low = resolveLowLayerForSentSize(sent, input.target.frameRate, input.target.bitrate, maxBitrate);
+		const lowIndex = scales[0] >= scales[1] ? 0 : 1;
+		scales[lowIndex] = low.scale * targetScale;
+		scales[1 - lowIndex] = targetScale;
+		bitrates[lowIndex] = low.maxBitrate;
+		bitrates[1 - lowIndex] = maxBitrate - low.maxBitrate;
+	}
 	return {
 		degradationPreference,
 		encodings: input.encodings.map((encoding, index) => {
@@ -653,7 +661,7 @@ export function buildScreenShareSenderParameters(input: ScreenShareSenderParamet
 				maxFramerate: input.target.frameRate,
 				priority: 'high',
 				networkPriority: 'high',
-				scaleResolutionDownBy: ((encoding.scaleResolutionDownBy ?? 1) / baseScale) * targetScale,
+				scaleResolutionDownBy: scales[index],
 			};
 			if (input.scalabilityMode) {
 				applied.scalabilityMode = input.scalabilityMode;
