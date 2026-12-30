@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {APP_PROTOCOL} from '@electron/common/Constants';
+import {isPortableMode} from '@electron/common/UserDataPath';
 import {AUTOSTART_LAUNCH_ARG} from '@electron/main/AutostartLaunch';
 import {requestAccountSwitcher} from '@electron/main/DesktopTray';
 import {updateFromCommandLine} from '@electron/main/DesktopUpdatePrompt';
@@ -144,7 +145,8 @@ export function initializeDeepLinks(): void {
 		registerInitialDeepLinkHandler();
 		return;
 	}
-	if (app.isPackaged) {
+	// Self-host patch (jerb): a portable copy, such as the one the release check starts, must not take over the links.
+	if (app.isPackaged && !isPortableMode()) {
 		app.setAsDefaultProtocolClient(APP_PROTOCOL);
 	}
 	registerInitialDeepLinkHandler();

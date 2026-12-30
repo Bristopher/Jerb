@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {getTabsFeaturesSetting} from '@electron/common/DesktopConfig';
 import {JERB_INSTANCE_URL, JERB_REPO_URL} from '@electron/common/Constants';
+import {getTabsFeaturesSetting} from '@electron/common/DesktopConfig';
 import {DESKTOP_APP_NAME} from '@electron/common/DesktopIdentity';
 import {getAccountViewRegistry} from '@electron/main/AccountViewRegistry';
 import {registeredDesktopInstanceOrigins} from '@electron/main/DesktopOutboundHTTP';
