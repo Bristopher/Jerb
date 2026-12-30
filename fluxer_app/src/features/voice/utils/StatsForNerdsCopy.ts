@@ -325,6 +325,7 @@ async function collectVoiceSettingsMetadata(): Promise<Record<string, unknown>> 
 		videoFrameRate: VoiceSettings.getVideoFrameRate(),
 		streamingMode: VoiceSettings.getStreamingMode(),
 		hideStreamPreview: VoiceSettings.getHideStreamPreview(),
+		screenShareSimulcast: VoiceSettings.getScreenShareSimulcast(),
 		muteStreamAudio: VoiceSettings.getMuteStreamAudio(),
 		shareAppAudio: VoiceSettings.getShareAppAudio(),
 		shareDesktopAudio: VoiceSettings.getShareDesktopAudio(),
