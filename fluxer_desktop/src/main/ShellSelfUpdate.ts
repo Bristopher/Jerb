@@ -9,6 +9,7 @@ import {
 	type StagedAppImageUpdate,
 	stageAppImageUpdate,
 } from '@electron/main/AppImageUpdate';
+import {openJerbUpdateWindow} from '@electron/main/JerbSetupWindow';
 import {relaunchStableLaunchPath} from '@electron/main/LinuxLaunchPath';
 import {moduleNetworkFetch} from '@electron/main/ModuleNetworkFetch';
 import {compareShellVersions} from '@electron/main/ModuleVersion';
@@ -111,6 +112,31 @@ function getStagedVelopackVersion(staged: UpdateInfo | VelopackAsset): string | 
 	return asset.Version ?? null;
 }
 
+// Self-host patch (jerb): the update window, or false when Velopack has to do it without one.
+function showJerbUpdateWindow(
+	manager: VelopackUpdateManager,
+	update: UpdateInfo | VelopackAsset,
+	version: string | null,
+	restartArgs: Array<string>,
+): boolean {
+	const asset = 'TargetFullRelease' in update ? update.TargetFullRelease : update;
+	if (version == null || !asset.FileName) return false;
+	try {
+		return openJerbUpdateWindow({
+			pid: process.pid,
+			execPath: process.execPath,
+			resourcesPath: process.resourcesPath,
+			from: readInstalledVelopackVersion(manager),
+			to: version,
+			packageFile: asset.FileName,
+			restartArgs,
+		});
+	} catch (error) {
+		logger.warn('The update window could not be opened, updating without it', error);
+		return false;
+	}
+}
+
 let velopackDownload: {
 	readonly version: string;
 	readonly settled: Promise<void>;
@@ -151,6 +177,7 @@ function launchVelopackApply(
 	if (version != null) {
 		recordShellApplyAttempt(version);
 	}
+	if (restartArgs !== null && showJerbUpdateWindow(manager, update, version, restartArgs)) return;
 	manager.waitExitThenApplyUpdate(update, true, restartArgs !== null, restartArgs ?? []);
 }
 

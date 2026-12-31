@@ -105,6 +105,13 @@ try {
     $appExe = Join-Path $packDir $mainExe
     if (-not (Test-Path $appExe)) { throw "electron-builder did not produce $appExe" }
 
+    # jerb's own setup and update window. The app carries it for its updates; at the end the installer is made from it.
+    Write-Step 'Building the setup and update window'
+    cargo build --release --locked --manifest-path (Join-Path $repoRoot 'jerb_setup\Cargo.toml') --target-dir (Join-Path $repoRoot 'jerb_setup\target')
+    Assert-LastExit 'cargo build of jerb_setup'
+    $setupWindow = Join-Path $repoRoot 'jerb_setup\target\release\jerb-setup.exe'
+    Copy-Item $setupWindow (Join-Path $packDir 'resources\jerb-setup.exe')
+
     if (-not $SkipCheck) {
         Write-Step 'Smoke test: start the packaged app with a throwaway profile'
         node scripts/release-check.mjs --app $packDir --channel stable --expect-renderer $Version --expect-source bundled --workdir dist-electron
@@ -131,7 +138,12 @@ try {
 
     $setup = @(Get-ChildItem $outputDir -Filter '*-Setup.exe')
     if ($setup.Count -ne 1) { throw "Expected one Setup.exe, found $($setup.Count)" }
-    Rename-Item $setup[0].FullName "$fullName-win-x64.exe"
+    # PowerShell does not wait for a program that has a window, so it is started this way.
+    $installer = Join-Path (Resolve-Path $outputDir) "$fullName-win-x64.exe"
+    $words = '--pack', "`"$($setup[0].FullName)`"", $packId, $title, $Version, "`"$installer`""
+    $pack = Start-Process $setupWindow -ArgumentList $words -Wait -PassThru
+    if ($pack.ExitCode -ne 0 -or -not (Test-Path $installer)) { throw 'The installer could not be put together' }
+    Remove-Item $setup[0].FullName
     foreach ($pattern in 'releases.win.json', 'RELEASES', '*-full.nupkg') {
         if (-not (Get-ChildItem $outputDir -Filter $pattern)) { throw "Velopack did not produce $pattern" }
     }
