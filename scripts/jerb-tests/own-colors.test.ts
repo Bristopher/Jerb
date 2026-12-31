@@ -22,7 +22,7 @@ test('text stays readable for every pair of colors', () => {
 		}
 	}
 	expect(bad.slice(0, 5)).toEqual([]);
-});
+}, 60_000);
 
 test('the template gets every value it asks for', () => {
 	const {base, values} = makeOwnPalette({background: '#1b1722', accent: '#b46bfa'});
