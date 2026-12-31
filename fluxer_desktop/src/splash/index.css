@@ -81,7 +81,6 @@ html {
 		width: 88px;
 		height: 88px;
 		display: block;
-		animation: splash-bounce 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 	}
 
 	.splash-text {
@@ -121,24 +120,6 @@ html {
 				}
 			}
 		}
-	}
-}
-
-@keyframes splash-bounce {
-	0%,
-	100% {
-		transform: translateY(3px);
-	}
-
-	50% {
-		transform: translateY(-7px);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.splash-inner .splash-mark {
-		animation: none;
-		transform: none;
 	}
 }
 

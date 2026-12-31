@@ -6,3 +6,4 @@ them with the new ones. A change to this file alone starts no build.
 - First version for the new jerb server. It keeps its settings in a new folder, so sign in once more and import your themes again
 - Screen sharing is smoother from fast monitors and easier on phones and slow connections
 - jerb now updates itself
+- New setup and start-up animation: the jerb logo writes itself

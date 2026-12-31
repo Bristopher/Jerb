@@ -124,6 +124,7 @@ try {
         --shortcuts StartMenu `
         --runtime win-x64 `
         --icon build_resources/icons-stable/icon.ico `
+        --splashImage build_resources/jerb-setup.gif --splashProgressColor '#b46bfa' `
         --outputDir $outputDir `
         --delta None
     Assert-LastExit 'vpk pack'

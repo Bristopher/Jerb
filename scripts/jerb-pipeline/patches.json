@@ -6,7 +6,7 @@
 			"group": "Look and name",
 			"text": "Own name, icons and profile folder. Opens the jerb server first",
 			"why": "Name, icons, own profile folder, our server first",
-			"commits": ["Rebrand the desktop app to jerb", "Use the jerb icons and logo text"],
+			"commits": ["Rebrand the desktop app to jerb", "Use the jerb icons and logo text", "Write the jerb logo"],
 			"liveTest": "Install it and look at the title bar, tray and sign-in page"
 		},
 		{
@@ -66,7 +66,7 @@
 			"group": "Updates",
 			"text": "jerb updates itself from this page",
 			"why": "The app updates itself from the jerb releases on GitHub",
-			"commits": ["Check GitHub for new jerb versions"],
+			"commits": ["Check GitHub for new jerb versions", "Say in words that an update is ready"],
 			"liveTest": "scripts/Jerb-Test-Update.ps1"
 		}
 	]
