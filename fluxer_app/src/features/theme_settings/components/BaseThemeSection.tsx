@@ -2,6 +2,7 @@
 
 import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
 import * as ThemeProfileCommands from '@app/features/theme/commands/ThemeProfileCommands';
+import {JerbThemeGallery} from '@app/features/theme/jerb_themes/JerbThemeGallery';
 import AccountTheme from '@app/features/theme/state/AccountTheme';
 import ThemeEditTarget from '@app/features/theme/state/ThemeEditTarget';
 import ThemeProfile from '@app/features/theme/state/ThemeProfile';
@@ -51,6 +52,7 @@ export const BaseThemeSection: React.FC = observer(() => {
 				onChange={handleThemeChange}
 				data-flx="theme-settings.base-theme-section.theme-selector.theme-change"
 			/>
+			<JerbThemeGallery target={target} data-flx="theme-settings.base-theme-section.jerb-theme-gallery" />
 			{target === 'account' ? (
 				<Switch
 					label={i18n._(SYNC_THEME_ACROSS_DEVICES_DESCRIPTOR)}

@@ -2,7 +2,8 @@
 
 import styles from '@app/features/auth/flow/client_intro/AuthClientPreferencesStep.module.css';
 import {CONTINUE_DESCRIPTOR, THEME_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
-import * as ThemeProfileCommands from '@app/features/theme/commands/ThemeProfileCommands';
+import {JerbThemeGallery} from '@app/features/theme/jerb_themes/JerbThemeGallery';
+import * as JerbThemes from '@app/features/theme/jerb_themes/JerbThemes';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
 import ThemeProfile from '@app/features/theme/state/ThemeProfile';
 import {ThemeSelector} from '@app/features/theme_settings/components/ThemeSelector';
@@ -23,7 +24,7 @@ const CLIENT_PREFERENCES_TITLE_DESCRIPTOR = msg({
 	comment: 'Short title in the auth preferences step before login or registration details.',
 });
 const CLIENT_PREFERENCES_BODY_DESCRIPTOR = msg({
-	message: 'Choose a language and theme. Your account preferences can replace these after you sign in.',
+	message: 'Choose a language and a theme. You can change both later in Settings.',
 	comment: 'Body copy in the auth preferences step. Keep it brief and plain.',
 });
 const LANGUAGE_LABEL_DESCRIPTOR = msg({
@@ -48,7 +49,7 @@ export const AuthClientPreferencesStep = observer(function AuthClientPreferences
 	const currentLocale = LocaleUtils.getCurrentOrDetectedLocale();
 	const theme = ThemeProfile.themePreference;
 	const handleThemeChange = useCallback((nextTheme: ThemeType) => {
-		ThemeProfileCommands.setSignedOutThemePreference(nextTheme);
+		void JerbThemes.setPlain(ThemeProfile.activeTarget, nextTheme);
 	}, []);
 	const themeLabel = i18n._(THEME_DESCRIPTOR);
 	return (
@@ -110,6 +111,10 @@ export const AuthClientPreferencesStep = observer(function AuthClientPreferences
 						ariaLabel={themeLabel}
 						className={styles.clientIntroThemeSelector}
 						data-flx="auth.flow.client-intro.auth-client-preferences-step.client-intro-theme-selector.theme-change"
+					/>
+					<JerbThemeGallery
+						target={ThemeProfile.activeTarget}
+						data-flx="auth.flow.client-intro.auth-client-preferences-step.jerb-theme-gallery"
 					/>
 				</flx-auth-client-preferences-step-field>
 			</flx-auth-client-preferences-step-fields>
