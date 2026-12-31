@@ -25,7 +25,7 @@ const ACCENT_DESCRIPTOR = msg({
 	comment: 'Label of the color picker for buttons and links.',
 });
 const OWN_COLORS_HINT_DESCRIPTOR = msg({
-	message: 'Text stays readable by itself: very middle-bright backgrounds move a little.',
+	message: 'Text always stays readable. A medium-bright background gets a little lighter or darker.',
 	comment: 'Hint below the two color pickers of a self-made color theme.',
 });
 const FAILED_DESCRIPTOR = msg({

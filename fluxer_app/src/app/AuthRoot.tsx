@@ -29,11 +29,15 @@ import {
 import {Outlet, RouterProvider} from '@app/features/platform/components/router/RouterReact';
 import {useAppStorageDegradedNotice} from '@app/features/platform/hooks/useAppStorageDegradedNotice';
 import {prefetchBootApp} from '@app/features/platform/utils/BootAppPrefetch';
-import {useInstanceCustomCss} from '@app/features/theme/hooks/useCustomThemeStyle';
+import {useCustomThemeStyle, useInstanceCustomCss} from '@app/features/theme/hooks/useCustomThemeStyle';
 import {useRemScaleTracking} from '@app/features/theme/hooks/useRemScaleTracking';
 import {useThemeCssVariables} from '@app/features/theme/hooks/useThemeCssVariables';
+import * as JerbThemes from '@app/features/theme/jerb_themes/JerbThemes';
 import AppFont from '@app/features/theme/state/AppFont';
 import Theme from '@app/features/theme/state/Theme';
+import ThemeLibrary from '@app/features/theme/state/ThemeLibrary';
+import ThemeProfile from '@app/features/theme/state/ThemeProfile';
+import ThemeSettingsState from '@app/features/theme_settings/state/ThemeSettingsState';
 import {ContextMenu} from '@app/features/ui/action_menu/ContextMenu';
 import FocusRingScope from '@app/features/ui/focus_ring/FocusRingScope';
 import {useTextInputContextMenu} from '@app/features/ui/hooks/useTextInputContextMenu';
@@ -52,6 +56,8 @@ import {IconContext} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
 import {type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState} from 'react';
+
+const NO_TRUSTED_SITES: ReadonlyArray<string> = [];
 
 interface AuthRootProps {
 	loadApp: () => Promise<ComponentType>;
@@ -113,6 +119,20 @@ const AuthWrapper = observer(({children}: {children: ReactNode}): React.ReactEle
 		instanceThemeColor: instanceBrandStyle.themeColor,
 	});
 	useInstanceCustomCss(instanceBrandStyle.customCss, getInstanceCssOrigins());
+	useCustomThemeStyle({
+		// Only jerb's own looks: CSS somebody wrote could hide the sign-in form, so that waits until they are signed in.
+		enabledThemeCss:
+			isNative && !ThemeSettingsState.customCssOff ? JerbThemes.activeLookCss(ThemeProfile.activeTarget) : null,
+		customThemeCss: null,
+		themeLibraryAssets: ThemeLibrary.assets,
+		themeLibraryLocalFiles: ThemeLibrary.localFiles,
+		themeLibraryRevision: ThemeLibrary.revision,
+		mediaEndpoint: '',
+		trustedSites: NO_TRUSTED_SITES,
+		onMissingReferences: ThemeSettingsState.setMissingReferences,
+		onBlockedUrl: ThemeSettingsState.recordBlockedUrl,
+		onCssRejected: ThemeSettingsState.setCssRejected,
+	});
 	return (
 		<LayoutVariantProvider
 			value={layoutVariantContextValue}

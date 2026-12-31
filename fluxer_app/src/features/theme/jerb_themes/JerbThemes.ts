@@ -21,8 +21,8 @@ export const PLAIN_CARD = {
 	rail: '#17161c',
 	header: '#211f28',
 	text: '#f1f0f5',
-	brand: '#4641d9',
-	accent: '#4641d9',
+	brand: '#b46bfa',
+	accent: '#b46bfa',
 };
 
 const ID_PREFIX = 'jerb-look-';
@@ -46,6 +46,12 @@ export function activeLook(target: ThemeTarget): string {
 		.filter((enabled) => enabled.startsWith(ID_PREFIX))
 		.at(-1);
 	return id ? id.slice(ID_PREFIX.length) : PLAIN;
+}
+
+/** The CSS of the look that is on, for the screens before sign-in. */
+export function activeLookCss(target: ThemeTarget): string {
+	const looks = ThemeLibrary.enabledIdsFor(target).filter((id) => id.startsWith(ID_PREFIX));
+	return ThemeLibrary.themeCssFor(looks, null);
 }
 
 export function ownColors(): OwnColors {

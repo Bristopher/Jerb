@@ -1563,10 +1563,15 @@ html #fluxer-boot-shell.fluxer-boot-auth {
 	min-height: 0;
 	padding: 0;
 	overflow: hidden;
-	background-color: oklch(0.33 0.165 279);
+	background-color: oklch(from var(--brand-primary) 0.31 min(c, 0.15) h);
 	background-image:
 		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E"),
-		linear-gradient(to bottom in oklch, #4641d9 0%, oklch(0.4 0.19 276.5) 50%, oklch(0.28 0.13 277) 100%);
+		linear-gradient(
+			to bottom in oklch,
+			oklch(from var(--brand-primary) 0.47 min(c, 0.22) h) 0%,
+			oklch(from var(--brand-primary) 0.37 min(c, 0.18) h) 50%,
+			oklch(from var(--brand-primary) 0.26 min(c, 0.12) h) 100%
+		);
 	background-size:
 		128px 128px,
 		100% 100%;
