@@ -1,0 +1,224 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+@font-face {
+	font-family: "Gochi Hand";
+	src: url("gochi-hand.woff2") format("woff2");
+	font-display: block;
+}
+
+:root {
+	color-scheme: dark;
+	--panel: #1b1722;
+	--ink: #f6f2fb;
+	--dim: #b9afc9;
+	--purple: #b46bfa;
+	--purple-lit: #c487ff;
+	--on-purple: #1b0f2a;
+	--desk: #7a35c2;
+}
+
+* {
+	box-sizing: border-box;
+	margin: 0;
+}
+
+::selection {
+	background: var(--purple);
+	color: var(--on-purple);
+}
+
+body {
+	position: relative;
+	display: grid;
+	grid-template-columns: 1fr 300px;
+	height: 100vh;
+	overflow: hidden;
+	background: var(--panel);
+	color: var(--ink);
+	font:
+		15px / 1.4 "Segoe UI Variable Text",
+		"Segoe UI",
+		sans-serif;
+	cursor: default;
+	user-select: none;
+}
+
+body[aria-busy="true"] > section {
+	visibility: hidden;
+}
+
+section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 38px 32px 26px 40px;
+}
+
+h1 {
+	font: 400 52px / 1 "Gochi Hand", cursive;
+	text-wrap: balance;
+	pointer-events: none;
+}
+
+#text {
+	max-width: 31ch;
+	font-size: 17px;
+	text-wrap: pretty;
+	pointer-events: none;
+}
+
+#error {
+	max-width: 40ch;
+	color: #ffb1b8;
+	user-select: text;
+}
+
+.end {
+	display: grid;
+	gap: 14px;
+	justify-items: start;
+	margin-top: auto;
+}
+
+.dim {
+	color: var(--dim);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+button {
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+
+:focus-visible {
+	outline: 2px solid var(--ink);
+	outline-offset: 3px;
+}
+
+.go {
+	min-width: 148px;
+	min-height: 48px;
+	padding: 0 22px;
+	border-radius: 12px;
+	background: var(--purple);
+	color: var(--on-purple);
+	font-size: 16px;
+	font-weight: 700;
+	transition:
+		transform 0.12s ease,
+		background-color 0.15s ease;
+}
+
+.go:hover:enabled {
+	background: var(--purple-lit);
+}
+
+.go:active:enabled {
+	transform: scale(0.96);
+}
+
+.go:disabled {
+	background: #4a3563;
+	color: #e6d8f7;
+}
+
+.tick {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 32px;
+}
+
+.tick[hidden] {
+	display: none;
+}
+
+.tick input {
+	display: grid;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	place-items: center;
+	border: 2px solid #8d80a1;
+	border-radius: 7px;
+	appearance: none;
+}
+
+.tick input:checked {
+	border-color: var(--purple);
+	background: var(--purple);
+}
+
+.tick input:checked::after {
+	width: 6px;
+	height: 11px;
+	margin-top: -3px;
+	border: solid var(--on-purple);
+	border-width: 0 2.5px 2.5px 0;
+	content: "";
+	transform: rotate(45deg);
+}
+
+.x {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	display: grid;
+	width: 36px;
+	height: 36px;
+	place-items: center;
+	border-radius: 10px;
+	stroke: var(--on-purple);
+	stroke-width: 1.8;
+	stroke-linecap: round;
+}
+
+.x:hover:enabled {
+	background: rgb(27 15 42 / 0.18);
+}
+
+.x:disabled {
+	opacity: 0;
+}
+
+.scene {
+	width: 300px;
+	height: 100%;
+	background: var(--purple);
+}
+
+.desk {
+	fill: var(--desk);
+}
+
+.ghost {
+	fill: #fff;
+	opacity: 0.2;
+}
+
+.ink {
+	fill: none;
+	stroke: #fff;
+	stroke-width: 50;
+}
+
+.shadow {
+	fill: #1b0f2a;
+	opacity: 0.25;
+}
+
+.pen-body {
+	fill: #fff;
+}
+
+.pen-tip {
+	fill: #d9c2f3;
+}
+
+.pen-nib,
+.pen-band {
+	fill: #1b0f2a;
+}
