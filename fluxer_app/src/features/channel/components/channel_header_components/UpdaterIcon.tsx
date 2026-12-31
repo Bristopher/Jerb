@@ -100,6 +100,15 @@ export const UpdaterIcon = observer(() => {
 						className={affordance === 'updating' ? styles.updateIconSpinning : styles.updateIcon}
 						data-flx="channel.channel-header-components.updater-icon.update-icon"
 					/>
+					{affordance === 'desktop' && (
+						<span
+							className={styles.updateLabel}
+							aria-hidden="true"
+							data-flx="channel.channel-header-components.updater-icon.update-label"
+						>
+							{tooltip}
+						</span>
+					)}
 				</button>
 			</FocusRing>
 		</Tooltip>
