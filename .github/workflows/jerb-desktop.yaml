@@ -5,12 +5,9 @@ name: jerb desktop
 on:
   push:
     branches: ["jerb-20*"]
+    # Words only, no reason for a new build. The next build picks them up.
+    paths-ignore: ["WHATS-NEW.md", "JERB-CHANGELOG.md", "README.md"]
   workflow_dispatch:
-    inputs:
-      rebuild:
-        description: "Second build on the same Fluxer version: 1, 2, ... (0 for the first one)"
-        default: "0"
-        type: string
 
 permissions: {}
 
@@ -33,7 +30,7 @@ jobs:
         shell: pwsh
         run: git config --global core.autocrlf input
 
-      - name: Check out, with the history the version number is read from
+      - name: Check out, with the history the release page is made from
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
@@ -69,9 +66,7 @@ jobs:
 
       - name: Build, start once as a test, pack the installer
         shell: pwsh
-        env:
-          REBUILD: ${{ inputs.rebuild || '0' }}
-        run: ./scripts/Jerb-Build-Desktop.ps1 -SkipInstall -Rebuild ([int]$env:REBUILD)
+        run: ./scripts/Jerb-Build-Desktop.ps1 -SkipInstall
 
       - name: Make the draft release
         shell: pwsh
@@ -80,8 +75,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           $dir = 'fluxer_desktop/dist-electron/velopack-windows-x64'
           $version = (Get-Content "$dir/releases.win.json" -Raw | ConvertFrom-Json).Assets[0].Version
-          $base = git describe --tags --abbrev=0 --match 'fluxer-desktop-stable@*'
-          $changes = git log --reverse --format='- %s' "$base..HEAD"
-          @("Built on Fluxer ``$base``.", '', 'What jerb adds:', $changes) | Set-Content notes.md
+          $name = (Get-ChildItem $dir -Filter 'jerb-*-win-x64.exe').Name -replace '^jerb-(.+)-win-x64\.exe$', '$1'
+          node scripts/jerb-pipeline/release-notes.mjs $version | Set-Content notes.md
           $files = Get-ChildItem $dir -File | Where-Object Name -NotLike '*-Portable.zip' | ForEach-Object FullName
-          gh release create "v$version" $files --draft --target $env:GITHUB_SHA --title "jerb $version" --notes-file notes.md
+          gh release create "v$version" $files --draft --target $env:GITHUB_SHA --title "jerb $name" --notes-file notes.md

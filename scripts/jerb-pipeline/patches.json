@@ -1,14 +1,18 @@
 {
-	"about": "What jerb adds to Fluxer. fit.mjs lays the branch's commits on a newer Fluxer version and reads this file for its report. 'untilGone' is a piece of Fluxer's own code: once it is missing there, Fluxer changed that spot and the patch may not be needed any more.",
+	"about": "What jerb adds to Fluxer. fit.mjs lays the branch's commits on a newer Fluxer version and reads this file for its report. 'untilGone' is a piece of Fluxer's own code: once it is missing there, Fluxer changed that spot and the patch may not be needed any more. 'group' and 'text' are what people read on the release page.",
 	"patches": [
 		{
 			"id": "Rebrand",
+			"group": "Look and name",
+			"text": "Own name, icons and profile folder. Opens the jerb server first",
 			"why": "Name, icons, own profile folder, our server first",
 			"commits": ["Rebrand the desktop app to jerb", "Use the jerb icons and logo text"],
 			"liveTest": "Install it and look at the title bar, tray and sign-in page"
 		},
 		{
 			"id": "P14",
+			"group": "Screen sharing",
+			"text": "Smooth sharing from 100 Hz and 144 Hz screens, which were stuck at 50 and 48 fps",
 			"why": "100 Hz and 144 Hz screens were shared at 50 and 48 fps",
 			"commits": ["(P14)"],
 			"untilGone": {
@@ -19,6 +23,8 @@
 		},
 		{
 			"id": "P16",
+			"group": "Screen sharing",
+			"text": "Raising the resolution during a share works right away",
 			"why": "Raising the resolution during a share did nothing",
 			"commits": ["(P16)"],
 			"untilGone": {
@@ -29,6 +35,8 @@
 		},
 		{
 			"id": "P17",
+			"group": "Screen sharing",
+			"text": "Shares above 720p also send a smaller picture, so phones and slow connections keep up",
 			"why": "Phones got the full 1440p stream, so shares also send a smaller one",
 			"commits": ["(P17)", "Keep the smaller screen share stream right"],
 			"untilGone": {
@@ -39,18 +47,24 @@
 		},
 		{
 			"id": "P18",
+			"group": "Screen sharing",
+			"text": "Right-click a share you watch to pick Auto, High or Data saver",
 			"why": "Viewers can pick Auto, High or Data saver",
 			"commits": ["(P18)"],
 			"liveTest": "Right-click a watched share, pick Data saver"
 		},
 		{
 			"id": "P19",
+			"group": "Look and name",
+			"text": "Windows 11 glass effect, in Settings > Themes",
 			"why": "Windows 11 glass effect",
 			"commits": ["(P19)"],
 			"liveTest": "Settings > Themes > Glass effect, then restart"
 		},
 		{
 			"id": "P20",
+			"group": "Updates",
+			"text": "jerb updates itself from this page",
 			"why": "The app updates itself from the jerb releases on GitHub",
 			"commits": ["Check GitHub for new jerb versions"],
 			"liveTest": "scripts/Jerb-Test-Update.ps1"

@@ -5,8 +5,7 @@
 # The name, app id, profile folder and update address live in the source (search "Self-host patch (jerb)"), not here.
 #
 # Usage, from the repo root, in pwsh 7:
-#   .\scripts\Jerb-Build-Desktop.ps1               # version = the upstream desktop tag this branch sits on
-#   .\scripts\Jerb-Build-Desktop.ps1 -Rebuild 1    # second build on the same tag: adds 1 to the last number
+#   .\scripts\Jerb-Build-Desktop.ps1               # version = the build time in UTC, such as 2026.1231.1419
 #   .\scripts\Jerb-Build-Desktop.ps1 -SkipCheck    # leaves out the smoke test (it opens the app for a moment)
 #
 # Needs: pnpm, node, rustup with the wasm32-unknown-unknown target, LLVM, cmake, protoc, Git for Windows,
@@ -17,8 +16,6 @@
 [CmdletBinding()]
 param(
     [string]$Version,
-    [ValidateRange(0, 99)]
-    [int]$Rebuild = 0,
     [switch]$SkipInstall,
     [switch]$SkipCheck
 )
@@ -40,25 +37,21 @@ function Write-Step([string]$Text) {
     Write-Host "==> $(Get-Date -Format 'HH:mm:ss') $Text" -ForegroundColor Cyan
 }
 
-# --- Version: plain x.y.z, taken from the upstream tag, so the updater sees every new base as newer ---
-$fromTag = -not $Version
-if ($fromTag) {
-    $tag = git -C $repoRoot describe --tags --abbrev=0 --match 'fluxer-desktop-stable@*'
-    Assert-LastExit 'git describe'
-    $Version = $tag -replace '^fluxer-desktop-stable@', ''
+# --- Version: the build time in UTC (year.monthday.hourminute), so every build is newer than the one before. Version
+# numbers cannot start with a zero, so 09:05 on January 3 is 2027.103.905. File names show it with the zeros. ---
+if (-not $Version) {
+    $now = [DateTime]::UtcNow
+    $Version = '{0}.{1}.{2}' -f $now.Year, ($now.Month * 100 + $now.Day), ($now.Hour * 100 + $now.Minute)
 }
 if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)$') { throw "Version must be plain x.y.z, got '$Version'" }
 $parts = @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
-if ($fromTag) {
-    # Upstream's last part is the time of day (HHMMSS, up to 235959), but Windows file versions stop at 65535. Counting
-    # in steps of two seconds keeps the order and fits (at most 43199).
-    $time = $parts[2]
-    $seconds = [math]::Floor($time / 10000) * 3600 + [math]::Floor($time % 10000 / 100) * 60 + $time % 100
-    $parts[2] = [int][math]::Floor($seconds / 2)
-}
-$parts[2] += $Rebuild
-if ($parts | Where-Object { $_ -gt 65535 }) { throw "Windows file versions allow at most 65535 per part: $($parts -join '.')" }
+if ($parts | Where-Object { $_ -gt 65535 }) { throw "Windows file versions allow at most 65535 per part: $Version" }
 $Version = $parts -join '.'
+
+# The Fluxer version this branch sits on. Its last part, a time of day in UTC (HHMMSS), ends the file name.
+$tag = git -C $repoRoot describe --tags --abbrev=0 --match 'fluxer-desktop-stable@*'
+Assert-LastExit 'git describe'
+$fullName = 'jerb-{0}.{1:0000}.{2:0000}-{3:000000}' -f ($parts + [int]($tag -split '\.')[-1])
 
 # --- Environment. Upstream's scripts refuse to run when the old names are set ---
 foreach ($name in 'VERSION', 'PUBLIC_BUILD_VERSION', 'PUBLIC_RELEASE_CHANNEL', 'RELEASE_CHANNEL', 'FLUXER_MODULES', 'FLUXER_SKIP_NATIVE') {
@@ -95,7 +88,7 @@ try {
         throw "vpk does not match the velopack package $velopack. Run: dotnet tool update -g vpk --version $velopack"
     }
 
-    Write-Step "jerb desktop $Version (stable, x64, unsigned)"
+    Write-Step "jerb desktop $Version on $tag (stable, x64, unsigned)"
     if (-not $SkipInstall) {
         Write-Step 'Installing packages'
         pnpm install --frozen-lockfile
@@ -137,7 +130,7 @@ try {
 
     $setup = @(Get-ChildItem $outputDir -Filter '*-Setup.exe')
     if ($setup.Count -ne 1) { throw "Expected one Setup.exe, found $($setup.Count)" }
-    Rename-Item $setup[0].FullName "jerb-$Version-win-x64.exe"
+    Rename-Item $setup[0].FullName "$fullName-win-x64.exe"
     foreach ($pattern in 'releases.win.json', 'RELEASES', '*-full.nupkg') {
         if (-not (Get-ChildItem $outputDir -Filter $pattern)) { throw "Velopack did not produce $pattern" }
     }
