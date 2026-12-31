@@ -29,6 +29,10 @@ jobs:
       PROTOC_VERSION: "36.2"
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Keep Unix line endings, Fluxer's style checks compare against them
+        shell: pwsh
+        run: git config --global core.autocrlf input
+
       - name: Check out, with the history the version number is read from
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
