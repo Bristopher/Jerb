@@ -6,4 +6,5 @@ them with the new ones. A change to this file alone starts no build.
 - First version for the new jerb server. It keeps its settings in a new folder, so sign in once more and import your themes again
 - Screen sharing is smoother from fast monitors and easier on phones and slow connections
 - jerb now updates itself
+- Pick a look on the first page: nine ready-made ones, or your own two colors. They are in Settings > Themes too
 - New setup and start-up animation: the jerb logo writes itself

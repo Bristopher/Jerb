@@ -68,6 +68,18 @@
 			"why": "The app updates itself from the jerb releases on GitHub",
 			"commits": ["Check GitHub for new jerb versions", "Say in words that an update is ready"],
 			"liveTest": "scripts/Jerb-Test-Update.ps1"
+		},
+		{
+			"id": "P21",
+			"group": "Look and name",
+			"text": "Pick a look or your own two colors on the first page, and in Settings > Themes",
+			"why": "Nine ready-made looks and a theme from two colors, chosen before sign-in",
+			"commits": [
+				"Offer the jerb looks and your own colors",
+				"Give the color pair test enough time",
+				"Show the chosen look on the whole first page"
+			],
+			"liveTest": "First page: pick a look, then Your colors; restart and check it is still there"
 		}
 	]
 }
