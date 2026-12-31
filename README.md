@@ -13,7 +13,7 @@ changes, mostly to screen sharing. The code was modified by Bristopher, from Jun
 - **Source of version 0.3.0:** tag [`v0.3.0-source`](https://github.com/Bristopher/Jerb/tree/v0.3.0-source)
 - **License:** the code is [AGPL-3.0-or-later](LICENSE), the same as Fluxer, and jerb's changes are under it too. Fluxer's artwork is
   CC BY-SA 4.0. Fluxer and the Fluxer logo are trademarks of Fluxer Platform AB.
-- **City names in the server's sign-in emails:** [IP Geolocation by DB-IP](https://db-ip.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), modified.
+- **City names in the server's sign-in emails:** This product includes GeoLite2 data created by MaxMind, available from [https://www.maxmind.com](https://www.maxmind.com).
 
 Everything below this line is Fluxer's own readme.
 
