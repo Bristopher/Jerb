@@ -7,4 +7,5 @@ them with the new ones. A change to this file alone starts no build.
 - Screen sharing is smoother from fast monitors and easier on phones and slow connections
 - jerb now updates itself
 - Pick a look on the first page: nine ready-made ones, or your own two colors. They are in Settings > Themes too
-- New setup and start-up animation: the jerb logo writes itself
+- New setup and update window: a pen writes the name while jerb installs or updates
+- New start-up animation: the jerb logo writes itself

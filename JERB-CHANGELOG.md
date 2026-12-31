@@ -25,6 +25,7 @@ the official phone apps are Fluxer's own.
 | P17 | Screen shares above 720p also send a smaller 720p stream (H.264 and VP8) | Phones and slow connections had to take the full stream |
 | P18 | Viewers can pick Auto, High or Data saver for a share they watch | Lets a weak PC or connection use the smaller stream |
 | P19 | Windows 11 glass effect as a choice in Settings > Themes | Not in the official app |
+| P22 | Setup and updates have their own window (`jerb_setup/`): a pen writes the name while it works. Velopack still does the installing | Setup was a plain progress window, and during an update the app was just gone for some seconds |
 | P21 | The first page and Settings > Themes offer nine ready-made looks and "Your colors", a whole theme made from two colors | Themes were only found deep in Settings, as files to import |
 | P21 | The first page and the sign-in screens take on the chosen look, also their backdrop | The official app shows a theme only after sign-in |
 | P20 | The app updates itself from the releases of this repo | The official update service only serves official builds |

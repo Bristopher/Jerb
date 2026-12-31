@@ -80,6 +80,19 @@
 				"Show the chosen look on the whole first page"
 			],
 			"liveTest": "First page: pick a look, then Your colors; restart and check it is still there"
+		},
+		{
+			"id": "P22",
+			"group": "Updates",
+			"text": "Own window for setup and updates, drawn like the jerb logo",
+			"why": "Setup was a plain progress window, and an update made the app disappear for some seconds",
+			"commits": [
+				"Start the page of jerb's own setup and update window",
+				"Let the pen lie down after writing",
+				"Add the program behind jerb's setup and update window",
+				"Show the setup window during updates"
+			],
+			"liveTest": "Install over an older jerb, then update it: the pen writes the name and jerb opens by itself"
 		}
 	]
 }
