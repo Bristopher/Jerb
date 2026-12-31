@@ -90,7 +90,8 @@
 				"Start the page of jerb's own setup and update window",
 				"Let the pen lie down after writing",
 				"Add the program behind jerb's setup and update window",
-				"Show the setup window during updates"
+				"Show the setup window during updates",
+				"Reopen jerb at once after a failed update"
 			],
 			"liveTest": "Install over an older jerb, then update it: the pen writes the name and jerb opens by itself"
 		}
