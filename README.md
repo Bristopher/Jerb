@@ -7,9 +7,9 @@
 jerb is a Windows desktop app for one small private server. It is the official Fluxer app with its own name and logo and a few
 changes, mostly to screen sharing. The code was modified by Bristopher, from June 2026 on.
 
-- **What is different from Fluxer:** [JERB-CHANGELOG.md](https://github.com/Bristopher/Jerb/blob/jerb-2026.1230/JERB-CHANGELOG.md), with every change, its date and the Fluxer version it is built on
+- **What is different from Fluxer:** [JERB-CHANGELOG.md](https://github.com/Bristopher/Jerb/blob/jerb-2026.1230.214704/JERB-CHANGELOG.md), with every change, its date and the Fluxer version it is built on
 - **Download:** [Releases](https://github.com/Bristopher/Jerb/releases)
-- **Source of the current work:** branch [`jerb-2026.1230`](https://github.com/Bristopher/Jerb/tree/jerb-2026.1230). [Compare it with official Fluxer](https://github.com/Bristopher/Jerb/compare/fluxer-desktop-stable@2026.1230.11832...jerb-2026.1230)
+- **Source of the current work:** branch [`jerb-2026.1230.214704`](https://github.com/Bristopher/Jerb/tree/jerb-2026.1230.214704). [Compare it with official Fluxer](https://github.com/Bristopher/Jerb/compare/fluxer-desktop-stable@2026.1230.214704...jerb-2026.1230.214704)
 - **Source of version 0.3.0:** tag [`v0.3.0-source`](https://github.com/Bristopher/Jerb/tree/v0.3.0-source)
 - **License:** the code is [AGPL-3.0-or-later](LICENSE), the same as Fluxer, and jerb's changes are under it too. Fluxer's artwork is
   CC BY-SA 4.0. Fluxer and the Fluxer logo are trademarks of Fluxer Platform AB.

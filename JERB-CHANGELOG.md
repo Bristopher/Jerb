@@ -9,8 +9,8 @@ the official phone apps are Fluxer's own.
 
 ## Next version (not released yet)
 
-- Built on Fluxer `fluxer-desktop-stable@2026.1230.11832` (commit `f5a217a71`)
-- Source: branch `jerb-2026.1230`
+- Built on Fluxer `fluxer-desktop-stable@2026.1230.214704` (commit `a10038999`)
+- Source: branch `jerb-2026.1230.214704`
 - Changes made on 2026-12-30
 
 | Id | Change on top of official Fluxer | Why |
