@@ -39,6 +39,7 @@ const words = wordsFor(info);
 const go = $('go');
 const tick = $('shortcut');
 let busy = false;
+let failed = false;
 
 $('title').textContent = words.title;
 $('text').textContent = words.text;
@@ -55,25 +56,34 @@ function setBusy(next) {
 	$('close').disabled = next;
 }
 
+function say(text) {
+	$('error').textContent = String(text);
+	$('error').hidden = false;
+}
+
 async function run() {
 	if (busy) return;
 	$('error').hidden = true;
 	setBusy(true);
 	scene.write();
 	try {
-		await invoke('setup_run', {desktop: !tick.hidden && tick.querySelector('input').checked});
-		await scene.finish();
-		await invoke('setup_open');
+		const missing = await invoke('setup_run', {desktop: !tick.hidden && tick.querySelector('input').checked});
+		if (missing) say(missing);
+		await Promise.all([scene.finish(), missing && new Promise((done) => setTimeout(done, 6000))]);
 	} catch (error) {
 		scene.fail();
-		$('error').textContent = String(error);
-		$('error').hidden = false;
+		say(error);
 		setBusy(false);
-		go.textContent = 'Try again';
+		// After a failed update the old jerb is open again, and it has to be closed for another try.
+		failed = info.update;
+		go.textContent = failed ? 'Close' : 'Try again';
+		return;
 	}
+	// If jerb does not open now, the program tries again and says so itself.
+	await invoke('setup_open').catch(() => {});
 }
 
-go.addEventListener('click', run);
+go.addEventListener('click', () => (failed ? invoke('setup_close') : run()));
 for (const [start, stop] of [
 	['pointerenter', 'pointerleave'],
 	['focus', 'blur'],

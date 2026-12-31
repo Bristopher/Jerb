@@ -53,7 +53,7 @@ pub struct Job {
     pub root: PathBuf,
     title: String,
     start_menu: PathBuf,
-    desktop: PathBuf,
+    desktop: Option<PathBuf>,
     temp: PathBuf,
 }
 
@@ -61,7 +61,8 @@ pub struct Job {
 pub struct Places {
     pub local: PathBuf,
     pub start_menu: PathBuf,
-    pub desktop: PathBuf,
+    /// None when it is on a drive that is away right now. Only the shortcut needs it.
+    pub desktop: Option<PathBuf>,
     pub temp: PathBuf,
 }
 
@@ -142,7 +143,8 @@ impl Job {
     }
 
     /// From what jerb starts it with: `--update <pid> <root> <from> <to> <package> [what jerb was started with]`.
-    pub fn update(args: &[OsString], places: Places) -> Option<Self> {
+    /// It asks for no other folder, because a missing one must not stop an update.
+    pub fn update(args: &[OsString], temp: &Path) -> Option<Self> {
         let [mode, pid, root, from, to, package, rest @ ..] = args else { return None };
         let pid = pid.to_str().filter(|p| p.parse::<u32>().is_ok())?;
         if mode != "--update" {
@@ -158,9 +160,9 @@ impl Job {
             version: to.to_str()?.into(),
             root: root.into(),
             title: String::new(),
-            start_menu: places.start_menu,
-            desktop: places.desktop,
-            temp: places.temp,
+            start_menu: PathBuf::new(),
+            desktop: None,
+            temp: temp.to_path_buf(),
         })
     }
 
@@ -185,26 +187,26 @@ impl Job {
         self.temp.join("jerb-setup.log")
     }
 
-    /// Installs or updates, and returns when that is done. The text of an error is for the person at the window.
-    pub fn run(&self, desktop: bool) -> Result<(), String> {
+    /// Installs or updates, and returns when that is done. The texts are for the person at the window: an error, or what
+    /// is missing although jerb is ready.
+    pub fn run(&self, desktop: bool) -> Result<Option<String>, String> {
         match &self.kind {
             Kind::Install(payload) => {
                 self.with_setup(payload, |setup| {
                     let mut command = Command::new(setup);
                     self.finish(command.args(["--silent", "--log"]).arg(self.log()), "jerb could not be installed")
                 })?;
-                if desktop {
-                    self.desktop_shortcut().map_err(|e| {
-                        format!("jerb is installed, but the desktop shortcut could not be added: {e}")
-                    })?;
-                }
-                Ok(())
+                let missing = desktop && self.desktop_shortcut().is_err();
+                Ok(missing.then(|| {
+                    "jerb is installed, but Windows did not allow the desktop shortcut. You find jerb in the Start menu.".into()
+                }))
             }
             Kind::Update { pid, package, .. } => {
                 let mut command = self.update_exe();
                 command.args(["--silent", "--log"]).arg(self.log());
                 command.args(["apply", "--norestart", "--waitPid", pid, "--package"]).arg(package);
-                self.finish(&mut command, "jerb could not be updated. The version you have still works")
+                self.finish(&mut command, "jerb could not be updated, so the version you had opens again")?;
+                Ok(None)
             }
         }
     }
@@ -244,17 +246,21 @@ impl Job {
         let name = format!("{}.lnk", self.title);
         let from = [self.start_menu.join(&self.title).join(&name), self.start_menu.join(&name)];
         let from = from.iter().find(|link| link.exists()).ok_or(io::ErrorKind::NotFound)?;
-        fs::copy(from, self.desktop.join(&name)).map(|_| ())
+        let desktop = self.desktop.as_ref().ok_or(io::ErrorKind::NotFound)?;
+        fs::copy(from, desktop.join(&name)).map(|_| ())
     }
 
     /// Starts jerb: the new one, or after a failed update the one that is still there.
     pub fn open(&self) -> Result<(), String> {
         let mut command = self.update_exe();
         command.arg("start");
-        if let Kind::Update { args, .. } = &self.kind
-            && !args.is_empty()
-        {
-            command.arg("--").args(args);
+        if let Kind::Update { args, .. } = &self.kind {
+            // As after Velopack's own restart. Without it the old jerb would close again at once after a failed update, to
+            // try the same package once more.
+            command.env("VELOPACK_RESTART", "true");
+            if !args.is_empty() {
+                command.arg("--").args(args);
+            }
         }
         command.spawn().map(|_| ()).map_err(|e| format!("jerb is ready, but could not be opened: {e}"))
     }
@@ -270,7 +276,10 @@ mod tests {
         let text = r#"
             use std::io::Write;
             fn main() {
-                let words = std::env::args().skip(1).collect::<Vec<_>>().join("|");
+                let mut words = std::env::args().skip(1).collect::<Vec<_>>().join("|");
+                if std::env::var_os("VELOPACK_RESTART").is_some() {
+                    words.insert_str(0, "restarted ");
+                }
                 let mut file = std::fs::File::options().create(true).append(true).open("calls.txt").unwrap();
                 writeln!(file, "{words}").unwrap();
                 std::process::exit(std::path::Path::new("fail").exists() as i32);
@@ -293,7 +302,7 @@ mod tests {
             fs::create_dir_all(root.join(dir)).unwrap();
         }
         let at = |dir: &str| root.join(dir);
-        let places = Places { local: at("local"), start_menu: at("start"), desktop: at("desktop"), temp: at("temp") };
+        let places = Places { local: at("local"), start_menu: at("start"), desktop: Some(at("desktop")), temp: at("temp") };
         (root, places)
     }
 
@@ -349,12 +358,25 @@ mod tests {
         fs::write(root.join(r"start\Some app\Some app.lnk"), "link").unwrap();
         let (payload, about) = installer(&root, &stand_in(&root));
         let job = Job::install(payload, about, places);
-        job.run(false).unwrap();
+        assert_eq!(job.run(false).unwrap(), None);
         assert!(!root.join(r"desktop\Some app.lnk").exists());
-        job.run(true).unwrap();
+        assert_eq!(job.run(true).unwrap(), None);
         assert_eq!(fs::read_to_string(root.join(r"desktop\Some app.lnk")).unwrap(), "link");
         assert_eq!(calls(&root), ["--silent|--log|LOG", "--silent|--log|LOG"]);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_refused_shortcut_is_no_failed_install() {
+        for desktop in [None, Some(PathBuf::from(r"Q:\not there"))] {
+            let (root, places) = places("refused");
+            fs::write(root.join(r"start\Some app.lnk"), "link").unwrap();
+            let (payload, about) = installer(&root, &stand_in(&root));
+            let job = Job::install(payload, about, Places { desktop, ..places });
+            assert!(job.run(true).unwrap().unwrap().starts_with("jerb is installed, but"));
+            assert_eq!(job.run(false).unwrap(), None, "nobody asked for one");
+            fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[test]
@@ -376,7 +398,7 @@ mod tests {
         fs::copy(stand_in(&root), app.join("Update.exe")).unwrap();
         let mut words: Vec<OsString> = vec!["--update".into(), "42".into(), app.into_os_string()];
         words.extend(["1.0.0", "1.1.0", "new one.nupkg", "jerb://join/a b"].map(OsString::from));
-        let job = Job::update(&words, places).unwrap();
+        let job = Job::update(&words, &places.temp).unwrap();
         job.run(false).unwrap();
         job.open().unwrap();
         for _ in 0..100 {
@@ -386,7 +408,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
         let apply = "--silent|--log|LOG|apply|--norestart|--waitPid|42|--package|new one.nupkg";
-        assert_eq!(calls(&root), [apply, "start|--|jerb://join/a b"]);
+        assert_eq!(calls(&root), [apply, "restarted start|--|jerb://join/a b"]);
         fs::write(root.join(r"temp\fail"), "").unwrap();
         assert!(job.run(false).unwrap_err().starts_with("jerb could not be updated"));
         fs::remove_dir_all(root).unwrap();
@@ -395,7 +417,7 @@ mod tests {
     #[test]
     fn an_update_needs_all_its_words() {
         let words = |text: &str| text.split(' ').map(OsString::from).collect::<Vec<_>>();
-        let make = |text| Job::update(&words(text), places("words").1);
+        let make = |text| Job::update(&words(text), Path::new(r"C:\temp"));
         let job = make(r"--update 42 C:\app 1.0.0 1.1.0 C:\app\packages\new.nupkg --flag jerb://join/x").unwrap();
         assert!(job.is_update());
         assert_eq!(job.installed().as_deref(), Some("1.0.0"));
@@ -405,6 +427,5 @@ mod tests {
         assert!(make(r"--update 42 C:\app 1.0.0 1.1.0").is_none());
         assert!(make(r"--update me C:\app 1.0.0 1.1.0 C:\new.nupkg").is_none());
         assert!(make(r"--other 42 C:\app 1.0.0 1.1.0 C:\new.nupkg").is_none());
-        fs::remove_dir_all(places("words").0).unwrap();
     }
 }

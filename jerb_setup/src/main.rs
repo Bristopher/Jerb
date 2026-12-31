@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
     sync::{
-        Arc,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering::SeqCst},
     },
     thread,
@@ -35,22 +35,42 @@ struct Session {
     /// Somebody, the page or the watch, has started the work for the first time.
     claimed: AtomicBool,
     busy: AtomicBool,
-    opened: AtomicBool,
+    /// The watch does the work. A page that comes up now is too late and stays hidden.
+    taken_over: AtomicBool,
+    opened: Mutex<bool>,
+    app: OnceLock<AppHandle>,
 }
 
 impl Session {
-    /// Opens jerb once, however many ask.
+    /// Opens jerb once, however many ask. A virus scanner can hold a new file for a moment, so it tries more than once.
     fn open(&self) -> Result<(), String> {
-        if self.opened.swap(true, SeqCst) { Ok(()) } else { self.job.open() }
+        let mut opened = self.opened.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut tries = 0;
+        while !*opened {
+            match self.job.open() {
+                Ok(()) => *opened = true,
+                Err(text) if tries == 5 => return Err(text),
+                Err(_) => thread::sleep(Duration::from_millis(500)),
+            }
+            tries += 1;
+        }
+        Ok(())
+    }
+
+    /// The last try to open jerb. If even that fails, the person has to know, because jerb is closed.
+    fn open_or_say(&self) {
+        if let Err(text) = self.open() {
+            say(&format!("{text}\n\nOpen jerb from the Start menu."));
+        }
     }
 
     /// The whole work without a window.
     fn without_window(&self) {
         if self.job.is_update() {
             let _ = self.job.run(false);
-            let _ = self.open();
-        } else {
-            let _ = self.job.install_plainly();
+            self.open_or_say();
+        } else if let Err(text) = self.job.install_plainly() {
+            say(&text);
         }
     }
 }
@@ -75,13 +95,17 @@ fn setup_info(session: Shared) -> Info {
 }
 
 #[tauri::command(async)]
-fn setup_run(app: AppHandle, session: Shared, desktop: bool) -> Result<(), String> {
+fn setup_run(app: AppHandle, session: Shared, desktop: bool) -> Result<Option<String>, String> {
     if session.busy.swap(true, SeqCst) {
         return Err("jerb is being installed already.".into());
     }
     session.claimed.store(true, SeqCst);
     let result = session.job.run(desktop);
     if result.is_err() {
+        // Nobody may be looking at this window, so the old jerb does not wait until somebody closes it.
+        if session.job.is_update() {
+            session.open_or_say();
+        }
         session.busy.store(false, SeqCst);
         return result;
     }
@@ -89,10 +113,10 @@ fn setup_run(app: AppHandle, session: Shared, desktop: bool) -> Result<(), Strin
     let session = Arc::clone(&session);
     thread::spawn(move || {
         thread::sleep(FAREWELL);
-        let _ = session.open();
+        session.open_or_say();
         app.exit(0);
     });
-    Ok(())
+    result
 }
 
 #[tauri::command(async)]
@@ -108,33 +132,36 @@ fn setup_close(app: AppHandle, session: Shared) {
     leave(&app, &session);
 }
 
-/// Closing the window after a failed update brings back the jerb that was there.
+/// Closing the window of an update never leaves jerb closed.
 fn leave(app: &AppHandle, session: &Session) {
     if session.busy.load(SeqCst) {
         return;
     }
     if session.job.is_update() {
-        let _ = session.open();
+        session.open_or_say();
     }
     app.exit(0);
 }
 
-/// Does the work without the page when the page does not come up.
-fn watch(app: AppHandle, session: Arc<Session>) {
+/// Does the work without the page when the page does not come up. It starts before the window is built and needs nothing
+/// from it, because building the window can hang too.
+fn watch(session: Arc<Session>) {
     thread::spawn(move || {
         thread::sleep(PAGE);
         if session.claimed.swap(true, SeqCst) || session.busy.swap(true, SeqCst) {
             return;
         }
-        if let Some(window) = app.get_webview_window("setup") {
-            let _ = window.hide();
+        session.taken_over.store(true, SeqCst);
+        // On its own thread, so a window that hangs cannot hold up the work.
+        if let Some(app) = session.app.get().cloned() {
+            thread::spawn(move || app.get_webview_window("setup").map(|window| window.hide()));
         }
         session.without_window();
-        app.exit(0);
+        std::process::exit(0);
     });
 }
 
-fn build_window(app: &AppHandle, temp: &Path) -> tauri::Result<WebviewWindow> {
+fn build_window(app: &AppHandle, session: Arc<Session>, temp: &Path) -> tauri::Result<WebviewWindow> {
     WebviewWindowBuilder::new(app, "setup", WebviewUrl::default())
         .title("jerb Setup")
         .inner_size(720.0, 420.0)
@@ -147,8 +174,8 @@ fn build_window(app: &AppHandle, temp: &Path) -> tauri::Result<WebviewWindow> {
         .theme(Some(tauri::Theme::Dark))
         .background_color(tauri::window::Color(27, 23, 34, 255))
         .data_directory(temp.join("jerb-setup-view"))
-        .on_page_load(|window, page| {
-            if page.event() == PageLoadEvent::Finished {
+        .on_page_load(move |window, page| {
+            if page.event() == PageLoadEvent::Finished && !session.taken_over.load(SeqCst) {
                 let _ = window.show();
                 let _ = window.set_focus();
             }
@@ -168,8 +195,8 @@ fn show(session: Arc<Session>, temp: PathBuf) -> tauri::Result<()> {
             }
         })
         .build(tauri::generate_context!())?;
-    build_window(app.handle(), &temp)?;
-    watch(app.handle().clone(), session);
+    let _ = session.app.set(app.handle().clone());
+    build_window(app.handle(), session, &temp)?;
     app.run(|_, _| {});
     Ok(())
 }
@@ -180,7 +207,7 @@ fn places(temp: &Path) -> Option<Places> {
         local: folder("LOCALAPPDATA")?,
         start_menu: folder("APPDATA")?.join(r"Microsoft\Windows\Start Menu\Programs"),
         // Asks Windows, because OneDrive moves the desktop.
-        desktop: dirs::desktop_dir()?,
+        desktop: dirs::desktop_dir(),
         temp: temp.to_path_buf(),
     })
 }
@@ -210,15 +237,12 @@ fn main() -> ExitCode {
     let temp = std::env::temp_dir();
     // Standing in jerb's own folder would stop it from being replaced.
     let _ = std::env::set_current_dir(&temp);
-    let job = places(&temp).and_then(|places| {
-        if args.is_empty() {
-            let me = std::env::current_exe().ok()?;
-            let (payload, about) = job::read_payload(&me).ok()??;
-            Some(Job::install(payload, about, places))
-        } else {
-            Job::update(&args, places)
-        }
-    });
+    let install = || {
+        let me = std::env::current_exe().ok()?;
+        let (payload, about) = job::read_payload(&me).ok()??;
+        Some(Job::install(payload, about, places(&temp)?))
+    };
+    let job = if args.is_empty() { install() } else { Job::update(&args, &temp) };
     let Some(job) = job else {
         if args.is_empty() {
             say("This setup file is not complete. Download jerb again and start the new file.");
@@ -229,10 +253,18 @@ fn main() -> ExitCode {
         job,
         claimed: AtomicBool::new(false),
         busy: AtomicBool::new(false),
-        opened: AtomicBool::new(false),
+        taken_over: AtomicBool::new(false),
+        opened: Mutex::new(false),
+        app: OnceLock::new(),
     });
+    watch(Arc::clone(&session));
     let shown = tauri::webview_version().is_ok() && show(Arc::clone(&session), temp).is_ok();
-    if !shown && !session.claimed.swap(true, SeqCst) {
+    if !shown && session.claimed.swap(true, SeqCst) {
+        // The watch is at work and ends the program when it is done.
+        loop {
+            thread::park();
+        }
+    } else if !shown {
         session.without_window();
     }
     ExitCode::SUCCESS
