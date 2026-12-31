@@ -1,0 +1,6 @@
+{
+	"identifier": "setup",
+	"description": "The window may be dragged. Everything else goes through the four commands in main.rs.",
+	"windows": ["setup"],
+	"permissions": ["core:window:allow-start-dragging"]
+}

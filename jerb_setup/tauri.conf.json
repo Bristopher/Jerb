@@ -1,0 +1,20 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "jerb Setup",
+	"version": "1.0.0",
+	"identifier": "io.bristopher.jerb.setup",
+	"build": {
+		"frontendDist": "ui"
+	},
+	"app": {
+		"withGlobalTauri": true,
+		"windows": [],
+		"security": {
+			"csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+		}
+	},
+	"bundle": {
+		"active": false,
+		"icon": ["../fluxer_desktop/build_resources/icons-stable/icon.ico"]
+	}
+}
