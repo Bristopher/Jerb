@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The pen and the name it writes. One clock drives everything, so the pen is always exactly where the ink ends.
 
-const ORIGIN = {x: 22, y: 78, scale: 0.5};
+const ORIGIN = {x: -3, y: 14, scale: 0.6};
 // When each stroke starts and ends while the pen writes, in milliseconds. In the order the strokes stand in the page.
 const STROKES = [
 	[0, 420],
@@ -19,8 +19,7 @@ const WAVE = 3 * HOP.gap + HOP.time;
 const REST_BETWEEN_WAVES = 500;
 
 const REST = {x: 92, y: 372, turn: 84};
-const READY = {x: ORIGIN.x + 124 * ORIGIN.scale, y: ORIGIN.y + 196 * ORIGIN.scale, turn: 24};
-const ASIDE = {x: 250, y: 300, turn: 12};
+const READY = {x: ORIGIN.x + 124 * ORIGIN.scale, y: ORIGIN.y + 196 * ORIGIN.scale, turn: 14};
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -44,7 +43,7 @@ export function createScene(root) {
 
 	const pointOn = (stroke, share) => {
 		const point = stroke.path.getPointAtLength(stroke.length * share);
-		return {x: ORIGIN.x + point.x * ORIGIN.scale, y: ORIGIN.y + point.y * ORIGIN.scale, turn: 24};
+		return {x: ORIGIN.x + point.x * ORIGIN.scale, y: ORIGIN.y + point.y * ORIGIN.scale, turn: 14};
 	};
 
 	const drawInk = (ms) => {
@@ -66,7 +65,7 @@ export function createScene(root) {
 		const share = smooth(clamp((ms - before.to) / (stroke.from - before.to)));
 		const a = pointOn(before, 1);
 		const b = pointOn(stroke, 0);
-		return {x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share - 9 * Math.sin(Math.PI * share), turn: 24};
+		return {x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share - 9 * Math.sin(Math.PI * share), turn: 14};
 	};
 
 	const hop = (ms) => {
@@ -96,7 +95,10 @@ export function createScene(root) {
 				goal = writing(written);
 				speed = 1;
 			} else {
-				goal = ASIDE;
+				// Done writing: the pen lies down again and the name takes over.
+				goal = REST;
+				speed = 0.008;
+				root.classList.add('written');
 				const idle = written - WRITTEN - 180;
 				const wave = idle % (WAVE + REST_BETWEEN_WAVES);
 				hop(idle < 0 ? 0 : wave);
@@ -110,6 +112,11 @@ export function createScene(root) {
 		at.x += (goal.x - at.x) * share;
 		at.y += (goal.y - at.y) * share;
 		at.turn += (goal.turn - at.turn) * share;
+		place();
+		requestAnimationFrame(frame);
+	};
+
+	const place = () => {
 		pen.setAttribute('transform', `translate(${at.x} ${at.y}) rotate(${at.turn})`);
 		// The shadow stays on the desk and gets smaller and paler the higher the pen is.
 		const high = clamp((REST.y - at.y) / 260);
@@ -119,7 +126,6 @@ export function createScene(root) {
 			`translate(${at.x + 48 * lean} ${REST.y + 12}) scale(${(0.25 + 0.75 * lean) * (1 - 0.35 * high)} ${1 - 0.4 * high})`,
 		);
 		shadow.style.opacity = 0.28 * (1 - 0.6 * high);
-		requestAnimationFrame(frame);
 	};
 
 	const switchTo = (next) => {
@@ -129,13 +135,14 @@ export function createScene(root) {
 		if (next !== 'write') {
 			drawInk(0);
 			hop(0);
+			root.classList.remove('written');
 		}
 		if (still.matches && next === 'write') drawInk(WRITTEN);
 	};
 
 	drawInk(0);
-	if (still.matches) pen.setAttribute('transform', `translate(${REST.x} ${REST.y}) rotate(${REST.turn})`);
-	else requestAnimationFrame(frame);
+	place();
+	if (!still.matches) requestAnimationFrame(frame);
 
 	return {
 		rest: () => mode !== 'write' && switchTo('rest'),

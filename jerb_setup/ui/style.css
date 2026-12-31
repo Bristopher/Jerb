@@ -197,6 +197,11 @@ button {
 .ghost {
 	fill: #fff;
 	opacity: 0.2;
+	transition: opacity 0.2s ease;
+}
+
+.scene.written .ghost {
+	opacity: 0;
 }
 
 .ink {
