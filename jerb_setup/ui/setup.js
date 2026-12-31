@@ -10,7 +10,12 @@ const compare = (a, b) => a.localeCompare(b, undefined, {numeric: true});
 
 function wordsFor({update, version, installed}) {
 	if (installed === null) {
-		return {title: 'Meet jerb', text: 'Chat, calls and screen sharing with your friends.', button: 'Install', busy: 'Installing'};
+		return {
+			title: 'Meet jerb',
+			text: 'Chat, calls and screen sharing with your friends.',
+			button: 'Install',
+			busy: 'Installing',
+		};
 	}
 	if (installed === version && !update) {
 		return {
