@@ -7,6 +7,9 @@ the official code first, then one commit per change.
 Only the **Windows desktop app** is changed. The jerb server runs the official, unmodified Fluxer server image, so the web app and
 the official phone apps are Fluxer's own.
 
+**Version numbers:** `jerb-2026.1231.1419-214704` is a jerb build of 2026-12-31 14:19 UTC, on the Fluxer version of 21:47:04 UTC
+(`2026.1230.214704`). The text at the top of each release page comes from [WHATS-NEW.md](WHATS-NEW.md).
+
 ## Next version (not released yet)
 
 - Built on Fluxer `fluxer-desktop-stable@2026.1230.214704` (commit `a10038999`)
