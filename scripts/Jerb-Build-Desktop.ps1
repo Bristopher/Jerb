@@ -136,8 +136,8 @@ try {
     }
 
     Get-ChildItem $outputDir -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' -and $_.Name -notlike '*-Portable.zip' } |
-        ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } |
-        Set-Content (Join-Path $outputDir 'SHA256SUMS.txt')
+        ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)`n" } |
+        Join-String | Set-Content -NoNewline (Join-Path $outputDir 'SHA256SUMS.txt') # Unix line ends, for sha256sum -c
 
     Write-Step "Done in $([math]::Round(((Get-Date) - $started).TotalMinutes, 1)) minutes: $desktopDir\$outputDir"
     Get-ChildItem $outputDir -File | Select-Object Name, @{ N = 'MB'; E = { [math]::Round($_.Length / 1MB, 1) } } | Format-Table -AutoSize
